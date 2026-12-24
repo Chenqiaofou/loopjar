@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300" width="440" height="300" role="img" aria-label="One message, and a slide with the goldfish comes back">
+<style>
+.swim{animation:swim 6s ease-in-out infinite}
+@keyframes swim{0%{transform:translate(288px,234px) scale(.94)}22%{transform:translate(326px,212px) scale(.94)}46%,50%{transform:translate(354px,238px) scale(.94)}72%{transform:translate(318px,262px) scale(.94)}96%,100%{transform:translate(288px,234px) scale(.94)}}
+.turn{animation:turn 6s ease-in-out infinite}
+@keyframes turn{0%,45%{transform:scaleX(1)}51%,95%{transform:scaleX(-1)}100%{transform:scaleX(1)}}
+.tilt{animation:tilt 6s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(-8deg)}30%{transform:rotate(7deg)}50%{transform:rotate(-4deg)}75%{transform:rotate(8deg)}}
+.tail{transform-origin:-28px 0;animation:tail .75s ease-in-out infinite alternate}
+@keyframes tail{from{transform:scaleX(1) skewY(9deg)}to{transform:scaleX(.72) skewY(-9deg)}}
+.fin{transform-origin:2px 8px;animation:fin .75s ease-in-out infinite alternate}
+@keyframes fin{from{transform:rotate(14deg)}to{transform:rotate(-22deg)}}
+.lid{animation:blink 6s linear infinite}
+@keyframes blink{0%,33%,36.5%,79%,82.5%,100%{transform:scaleY(1)}34.6%,80.6%{transform:scaleY(.08)}}
+.wave{animation:wave 3s linear infinite}
+.back{animation:wave 6s linear infinite reverse}
+@keyframes wave{to{transform:translateX(-120px)}}
+.weed{transform-origin:0 0;animation:weed 3s ease-in-out infinite alternate}
+.weed.b{animation-delay:-1.4s}
+@keyframes weed{from{transform:rotate(-5deg)}to{transform:rotate(6deg)}}
+.bub{animation:bub 3s ease-in infinite;opacity:0}
+@keyframes bub{0%{transform:translate(0,0) scale(.4);opacity:0}12%{opacity:.95}60%{transform:translate(5px,-70px) scale(1);opacity:.95}92%{transform:translate(-3px,-124px) scale(1.1);opacity:.9}100%{transform:translate(-3px,-130px) scale(1.5);opacity:0}}
+.ask{transform-origin:392px 40px;animation:ask 9s cubic-bezier(.2,1.3,.4,1) infinite}@keyframes ask{0%,3%{transform:scale(0);opacity:0}8%,95%{transform:none;opacity:1}98%,100%{transform:none;opacity:0}}.dots{animation:dots 9s infinite}@keyframes dots{0%,12%{opacity:0}14%,26%{opacity:1}28%,100%{opacity:0}}.dot{animation:dot .9s ease-in-out infinite}@keyframes dot{40%{transform:translateY(-5px)}}.deck{transform-origin:48px 270px;animation:deck 9s cubic-bezier(.2,1.3,.4,1) infinite}@keyframes deck{0%,27%{transform:scale(0);opacity:0}33%,95%{transform:none;opacity:1}98%,100%{transform:none;opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important}}
+</style>
+<rect width="440" height="300" rx="18" fill="#F5F5F7"/>
+<g class="ask"><rect x="206" y="18" width="186" height="42" rx="21" fill="#0071E3"/><g fill="#fff" opacity=".92"><rect x="226" y="34" width="62" height="9" rx="4.5"/><rect x="295" y="34" width="30" height="9" rx="4.5"/><rect x="332" y="34" width="40" height="9" rx="4.5"/></g></g><g class="dots"><rect x="48" y="78" width="74" height="36" rx="18" fill="#E5E5EA"/><circle class="dot" cx="71" cy="96" r="4.5" fill="#8E8E93" style="animation-delay:0.00s"/><circle class="dot" cx="85" cy="96" r="4.5" fill="#8E8E93" style="animation-delay:0.15s"/><circle class="dot" cx="99" cy="96" r="4.5" fill="#8E8E93" style="animation-delay:0.30s"/></g><g class="deck"><rect x="48" y="78" width="308" height="200" rx="16" fill="#fff" stroke="#E2E2E7"/><rect x="68" y="100" width="96" height="12" rx="6" fill="#8E8E93"/><rect x="68" y="134" width="70" height="8" rx="4" fill="#D9D9DF"/><rect x="68" y="158" width="56" height="8" rx="4" fill="#D9D9DF"/><rect x="68" y="182" width="74" height="8" rx="4" fill="#D9D9DF"/><rect x="68" y="206" width="48" height="8" rx="4" fill="#D9D9DF"/><rect x="68" y="230" width="62" height="8" rx="4" fill="#D9D9DF"/><clipPath id="c"><rect x="164" y="128" width="176" height="134" rx="9"/></clipPath><g clip-path="url(#c)"><svg x="164" y="128" width="176" height="134" viewBox="45 0 550 400"><defs>
+<clipPath id="in"><path d="M258 92H382Q382 116 402 128Q430 144 430 176V292Q430 326 396 326H244Q210 326 210 292V176Q210 144 238 128Q258 116 258 92Z"/></clipPath>
+<linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD6F8"/><stop offset="1" stop-color="#4FB2EA"/></linearGradient>
+<linearGradient id="fish" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7A33"/><stop offset=".62" stop-color="#FF9A4D"/><stop offset="1" stop-color="#FFC58A"/></linearGradient>
+</defs>
+<rect width="640" height="400" fill="#FFF1E2"/>
+<rect y="296" width="640" height="104" fill="#FBD9BB"/>
+<ellipse cx="320" cy="332" rx="136" ry="11" fill="#E9B78F" opacity=".7"/>
+<path d="M258 92H382Q382 116 402 128Q430 144 430 176V292Q430 326 396 326H244Q210 326 210 292V176Q210 144 238 128Q258 116 258 92Z" fill="#fff" opacity=".62"/>
+<g clip-path="url(#in)">
+<g class="back"><path d="M80 164q30-10 60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0V340H80Z" fill="#A9E1FB"/></g>
+<g class="wave"><path d="M200 170q30 9 60 0t60 0t60 0t60 0t60 0t60 0V340H200Z" fill="url(#water)"/></g>
+<path d="M206 304Q250 290 300 302T434 298V330H206Z" fill="#F6CF95"/>
+<circle cx="246" cy="311" r="6" fill="#E8B878"/><circle cx="352" cy="312" r="8" fill="#EBBE80"/><circle cx="372" cy="315" r="5" fill="#E2AF6C"/>
+<g transform="translate(402 306)"><g class="weed"><path d="M0 0C-14-24 10-42-2-70C-6-80 4-92 2-100C16-84 8-72 10-60C14-40-2-28 6 0Z" fill="#3FBF83"/></g></g>
+<g transform="translate(386 308)"><g class="weed b"><path d="M0 0C10-18-8-30 2-54C16-38 4-24 9 0Z" fill="#63D39C"/></g></g>
+<circle class="bub" cx="244" cy="296" r="5" fill="#E9F9FF"/>
+<circle class="bub" cx="254" cy="298" r="3.4" fill="#E9F9FF" style="animation-delay:-1s"/>
+<circle class="bub" cx="238" cy="298" r="4" fill="#E9F9FF" style="animation-delay:-2s"/>
+<g class="swim"><g class="turn"><g class="tilt">
+<path class="tail" d="M-26 0C-38-6-50-26-66-24C-74-22-66-8-60 0C-66 8-74 22-66 24C-50 26-38 6-26 0Z" fill="#FF6A21"/>
+<path d="M-10-20C-4-36 14-34 20-19Z" fill="#FF6A21"/>
+<path d="M-32 0C-24-20-4-26 12-24C32-22 42-8 42 2C42 14 30 24 10 24C-8 24-24 16-32 0Z" fill="url(#fish)"/>
+<path d="M-12-10q6 5 0 10M-12 2q6 5 0 10M-2-6q6 5 0 10" fill="none" stroke="#FF6A21" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+<path class="fin" d="M4 8C-2 12-12 14-14 22C-6 26 8 22 12 12Z" fill="#FF6A21"/>
+<ellipse cx="22" cy="9" rx="5.4" ry="3.4" fill="#FF6F61" opacity=".55"/>
+<g transform="translate(25 -3)"><g class="lid"><circle r="6.4" fill="#3A2318"/><circle cx="2" cy="-2.2" r="2.3" fill="#fff"/><circle cx="-1.8" cy="2.2" r="1.1" fill="#fff" opacity=".8"/></g></g>
+<path d="M33 9q3 3.4 6.4 1" fill="none" stroke="#B4441A" stroke-width="2.2" stroke-linecap="round"/>
+</g></g></g>
+</g>
+<path d="M258 92H382Q382 116 402 128Q430 144 430 176V292Q430 326 396 326H244Q210 326 210 292V176Q210 144 238 128Q258 116 258 92Z" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M226 182V280" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".75"/><path d="M226 298v2" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".75"/>
+<rect x="246" y="64" width="148" height="32" rx="10" fill="#2F7CF6"/><rect x="246" y="64" width="148" height="12" rx="6" fill="#6BA5FF"/></svg></g></g>
+</svg>

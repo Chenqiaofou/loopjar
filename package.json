@@ -1,0 +1,9 @@
+{
+  "name": "loopjar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turns animated SVG and HTML files into PowerPoint slides, videos and GIFs, in the browser.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "test": "node --test --test-concurrency=2 \"tests/*.test.mjs\"" }
+}

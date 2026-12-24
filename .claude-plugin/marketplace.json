@@ -1,0 +1,12 @@
+{
+  "name": "loopjar",
+  "description": "Puts your animations into PowerPoint, on TikTok and into chats.",
+  "owner": { "name": "Chenqiaofou" },
+  "plugins": [
+    {
+      "name": "loopjar",
+      "source": "./",
+      "description": "Say \"put this animation into my PowerPoint\", and your agent hands you the deck."
+    }
+  ]
+}

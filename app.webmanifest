@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "loopjar",
+  "short_name": "loopjar",
+  "description": "Drop an animated SVG or HTML file. Get a PowerPoint slide, a video or a GIF. Nothing is uploaded.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7",
+  "categories": ["productivity", "graphics", "utilities"],
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/512-full.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    { "action": "./index.html", "accept": { "image/svg+xml": [".svg"], "text/html": [".html", ".htm"] } }
+  ]
+}
