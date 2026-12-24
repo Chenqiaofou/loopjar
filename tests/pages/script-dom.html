@@ -1,0 +1,4 @@
+<!doctype html><html><head><style>body{margin:0;background:#f5f5f7;font:600 64px sans-serif;display:grid;place-items:center;height:100vh}#n{color:#1d1d1f}.dot{position:absolute;left:0;top:600px;width:60px;height:60px;border-radius:30px;background:#ff375f}</style></head><body><div id="n">0</div><div class="dot"></div><script>
+const n=document.getElementById('n'),d=document.querySelector('.dot');let k=0;const iv=setInterval(()=>{n.textContent=++k;if(k>=30)clearInterval(iv)},100);
+d.animate([{transform:'translateX(0)'},{transform:'translateX(1200px)'}],{duration:3000,easing:'ease-in-out',fill:'forwards'});
+</script></body></html>

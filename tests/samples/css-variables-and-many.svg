@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 220 220" width="220" height="220">
+<style>:root{--c:#ff9f0a;--d:3s}g.m{animation:r var(--d) linear infinite,c var(--d) ease infinite -1s;transform-origin:110px 110px}@keyframes r{to{transform:rotate(360deg)}}@keyframes c{50%{fill:#0a84ff}}</style><g class="m" fill="var(--c)"><rect x="90" y="20" width="40" height="70" rx="12"/><circle cx="110" cy="170" r="24"/></g>
+</svg>

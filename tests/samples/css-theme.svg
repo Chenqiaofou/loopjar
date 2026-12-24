@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 260 120" width="260" height="120">
+<style>.b{fill:#fff}.w{fill:#1d1d1f;animation:p 1.6s ease-in-out infinite}@keyframes p{50%{transform:translateX(60px)}}@media (prefers-color-scheme: dark){.b{fill:#0d1117}.w{fill:#f0f6fc}}@media (prefers-reduced-motion:reduce){.w{animation:none!important}}</style><rect class="b" width="260" height="120"/><rect class="w" x="40" y="40" width="100" height="40" rx="20"/>
+</svg>

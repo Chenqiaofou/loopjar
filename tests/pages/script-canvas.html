@@ -1,0 +1,5 @@
+<!doctype html><html><head><style>body{margin:0;background:#0b1020;overflow:hidden}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+const c=document.getElementById('c'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
+function draw(ms){const t=(ms%4000)/4000*Math.PI*2;x.fillStyle='#0b1020';x.fillRect(0,0,c.width,c.height);for(let i=0;i<24;i++){const a=t+i*Math.PI/12;x.fillStyle=`hsl(${i*15} 90% 60%)`;x.beginPath();x.arc(c.width/2+Math.cos(a)*220,c.height/2+Math.sin(a*2)*140,16,0,7);x.fill()}requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+</script></body></html>

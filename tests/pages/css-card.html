@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Card</title><style>
+:root{--accent:#0a84ff}body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#1d1d1f,#2c2c54);font-family:sans-serif}
+.card{width:420px;height:240px;border-radius:28px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.4);position:relative;overflow:hidden;animation:float 4s ease-in-out infinite}
+.card::before{content:"";position:absolute;inset:0;width:120px;background:linear-gradient(90deg,transparent,rgba(10,132,255,.35),transparent);animation:shine 2s linear infinite}
+h1{margin:40px 32px 8px;font-size:44px;color:#1d1d1f}.bar{margin:24px 32px;height:14px;border-radius:7px;background:var(--accent);transform-origin:left;animation:bar 4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes float{50%{transform:translateY(-24px)}}@keyframes shine{from{transform:translateX(-140px)}to{transform:translateX(440px)}}@keyframes bar{0%,100%{transform:scaleX(.1)}60%{transform:scaleX(1)}}
+</style></head><body><div class="card"><h1>Q3 growth</h1><div class="bar"></div></div></body></html>

@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 120" width="160" height="120">
+<rect width="100%" height="100%" fill="#fff"/><style>image{animation:a 2s linear infinite;transform-origin:80px 60px}@keyframes a{to{transform:rotate(360deg)}}</style><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4bx7P1fKfweBixP9rXAAr8gZb3RB2fgAAAABJRU5ErkJggg==" x="50" y="30" width="60" height="60" style="image-rendering:pixelated"/>
+</svg>

@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 200" width="300" height="200">
+<rect width="100%" height="100%" fill="#0b1020"/><path id="road" d="M30 150C80 20 200 20 270 150" fill="none" stroke="#334" stroke-width="4"/><path d="M-12-8L14 0L-12 8Z" fill="#ffd60a"><animateMotion dur="4s" repeatCount="indefinite" rotate="auto"><mpath xlink:href="#road"/></animateMotion></path><path d="M20 180H280" stroke="#64d2ff" stroke-width="6"><animate attributeName="d" values="M20 180C100 180 200 180 280 180;M20 180C100 150 200 199 280 180;M20 180C100 180 200 180 280 180" dur="2s" repeatCount="indefinite"/></path>
+</svg>
