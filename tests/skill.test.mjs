@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chrome, HOME, ROOT, SLOW } from '../tools/chrome.mjs';
+import { chrome, CHROMES, HOME, LONG, ROOT, SLOW } from '../tools/chrome.mjs';
 
 const SCRIPT = join(ROOT, 'skills/loopjar/scripts/loopjar.py'), PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const python = (args, cwd, env = {}) => new Promise(ok => execFile(PYTHON, args, { cwd, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...env } }, (e, out, err) => ok({ code: e ? e.code : 0, out: (out + err).replaceAll('\r\n', '\n') })));
@@ -70,7 +70,7 @@ print(sum(loopjar.free(f,here/'a.svg')!=f for f in files),'of 60 forgotten')
 `;
 const picture = out => { const m = out.match(/Look at it: (.+?\.png)/); assert.ok(m, out); assert.ok(existsSync(m[1]), m[1]); return m[1]; };
 
-test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
+test('the skill', { timeout: 300000 * LONG, concurrency: CHROMES }, async t => {
   t.test('one word, one slide; the video, the GIF and the deck beside it', async () => {
     const d = folder(['../docs/goldfish.svg', 'samples/css-spinner.svg']), r = await run(d, 'goldfish.svg'); assert.equal(r.code, 0, r.out); assert.match(r.out, /made goldfish\.pptx: one PowerPoint slide, 1728x1080, 12 s/); assert.match(r.out, /played, and it matches the animation/); picture(r.out); assert.match(r.out, /Suggested next step/);
     const own = await walk(join(d, 'goldfish.pptx')); assert.equal(own.slides.length, 1); assert.ok(own.slides[0].film && own.slides[0].loops);

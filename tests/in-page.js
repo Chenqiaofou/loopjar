@@ -31,7 +31,7 @@ globalThis.checkLoopjar = async function (samples = {}) {
         await new Promise((ok, no) => { v.onseeked = ok; const t = v.currentTime = (round * m.count + i + 0.5) / made.fps; setTimeout(() => no(new Error(`could not go to ${t.toFixed(3)} s in the video: ${J.player(v)}`)), 60000); });
         if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(300)]);
         const img = await film.picture(m.at(i)), a = pixels(x => J.compose(x, w, h, img, film, look, box), w, h);
-        let d = apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h)); for (let n = 0; n < 4 && d > 5; n++) { await wait(120); d = Math.min(d, apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h))); }
+        let d = apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h)); for (let n = 0; n < 40 && d > 5; n++) { await wait(120); d = Math.min(d, apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h))); }
         worst = Math.max(worst, d);
       }
       must(worst < 5, `the video differs from the animation by ${worst.toFixed(1)} of 255`); return worst;
@@ -89,7 +89,7 @@ globalThis.checkLoopjar = async function (samples = {}) {
       const text = `<!doctype html><title>x</title><style>${base}${css}</style><body>${body}`, f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:720px;z-index:99'; const there = new Promise(ok => f.onload = ok); f.srcdoc = text; document.body.append(f); await there; const w = f.contentWindow, film = await J.open(text, { part: 'whole' });
       for (const t of [1.8, 3, 4.1, 5.3, 9]) {
         const y = Math.round(J.glide(t, film.glide)), s = new DOMParser().parseFromString(await film.frame(t), 'text/xml'), ours = [1, 2, 3, 4].map(n => { const m = (s.querySelector('#r' + n).getAttribute('style') || '').match(/opacity: ([\d.e-]+)/); return m ? +m[1] : 1; }), real = () => ours.map((_, i) => +w.getComputedStyle(w.document.getElementById('r' + (i + 1))).opacity);
-        w.scrollTo(0, y); await wait(60); for (let n = 0; n < 100 && real().some((v, i) => Math.abs(v - ours[i]) > 0.02); n++) await wait(60); // a busy browser moves its animations later
+        w.scrollTo(0, y); await wait(60); for (let n = 0; n < 400 && real().some((v, i) => Math.abs(v - ours[i]) > 0.02); n++) await wait(60); // a busy browser moves its animations later
         for (const n of [1, 2, 3, 4]) { const d = Math.abs(real()[n - 1] - ours[n - 1]); worst = Math.max(worst, d); if (d > 0.02) wrong.push(`${way} at ${t} s: box ${n} is ${ours[n - 1]}, wanted ${real()[n - 1]}`); }
       }
       film.close(); f.remove();

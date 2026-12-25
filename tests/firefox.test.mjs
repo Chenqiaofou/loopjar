@@ -12,7 +12,7 @@ test('Firefox', { skip: !here && 'needs geckodriver', timeout: 600000 * SLOW }, 
   const ask = async (path, body, method = 'POST') => { const r = await (await fetch(at + path, { method, ...(method === 'POST' ? { body: JSON.stringify(body || {}), headers: { 'Content-Type': 'application/json' } } : {}) })).json(); if (r.value?.error) throw new Error(r.value.error + ': ' + r.value.message); return r.value; };
   let id = null;
   try {
-    for (let i = 0; ; i++) try { await fetch(`http://127.0.0.1:${port}/status`); break; } catch (e) { if (i > 100) throw e; await new Promise(ok => setTimeout(ok, 100)); }
+    for (let i = 0; ; i++) try { await fetch(`http://127.0.0.1:${port}/status`); break; } catch (e) { if (i > 100 * SLOW) throw e; await new Promise(ok => setTimeout(ok, 100)); }
     const s = await ask('', { capabilities: { alwaysMatch: { 'moz:firefoxOptions': { args: ['-headless'] } } } }); id = '/' + s.sessionId; t.diagnostic('Firefox ' + s.capabilities.browserVersion);
     await ask(id + '/timeouts', { script: 500000 }); await ask(id + '/url', { url: HOME });
     const samples = Object.fromEntries(['samples/flat-colours.svg', 'samples/smil-story.svg', 'samples/picture-inside.svg', 'samples/both-kinds.svg', 'samples/css-paints.svg', 'pages/css-card.html', 'pages/script-canvas.html', 'pages/script-dom.html'].map(f => [f, readFileSync(join(ROOT, 'tests', f), 'utf8')]));

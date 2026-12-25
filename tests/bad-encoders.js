@@ -26,7 +26,7 @@ globalThis.fallAsleep = function (after, { queue = true, answers = true } = {}) 
   globalThis.VideoEncoder = class extends Real {
     static isConfigSupported(c) { return answers ? Real.isConfigSupported(c) : new Promise(() => {}); }
     held = 0;
-    encode(frame, how) { if (out < after) { out++; super.encode(frame, how); } else this.held++; }
+    encode(frame, how) { if (out < after) { out++; super.encode(frame, how); } else { this.held++; globalThis.heldBack = this.held; } }
     get encodeQueueSize() { return super.encodeQueueSize + (queue ? this.held : 0); }
     flush() { const all = super.flush(); return this.held ? new Promise(() => {}) : all; }
   };

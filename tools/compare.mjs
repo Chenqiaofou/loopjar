@@ -9,6 +9,7 @@ export async function comparer(open, { dark = false, scale = 1 } = {}) {
   const ours = await open(HOME, { dark }), plain = await open('about:blank', { dark, scale });
   // -> [{ t, mean, off }]: average difference (0..255) and the share of pixels that are clearly different
   return async function compare(file, { times = 6, out } = {}) {
+    open.note = basename(file) + ', opening it';
     const info = await ours.js(async (text, dark) => {
       const keep = Loopjar.speedOf; Loopjar.speedOf = () => 1; // the original does not adjust its speeds
       try { window.film = await Loopjar.openSvg(text, { dark }); } finally { Loopjar.speedOf = keep; }
@@ -19,10 +20,10 @@ export async function comparer(open, { dark = false, scale = 1 } = {}) {
     await plain.go(pathToFileURL(file).href);
     const results = [], span = info.round.length || 1;
     for (let i = 0; i < times; i++) {
-      const t = info.round.from + span * (i + 0.37) / times;
+      const t = info.round.from + span * (i + 0.37) / times, note = `${basename(file)} at ${t.toFixed(2)} s, `; open.note = note + 'the browser plays it';
       await plain.js(async t => { const r = document.documentElement; r.pauseAnimations?.(); r.setCurrentTime?.(t); for (const a of document.getAnimations({ subtree: true })) { a.pause(); a.currentTime = t * 1000; } await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))); }, t);
-      const native = await plain.shot({ x: 0, y: 0, width: w, height: h });
-      const r = await ours.js(async (native, t, scale) => {
+      open.note = note + 'a photo of the browser'; const native = await plain.shot({ x: 0, y: 0, width: w, height: h });
+      open.note = note + 'our picture'; const r = await ours.js(async (native, t, scale) => {
         const J = Loopjar, keep = J.speedOf; J.speedOf = () => 1; const frame = film.frame(t); J.speedOf = keep;
         const a = new Image(); a.src = 'data:image/png;base64,' + native; await a.decode();
         const W = a.naturalWidth, H = a.naturalHeight, draw = async img => { const c = J.canvas(W, H), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(img, 0, 0, film.width * scale, film.height * scale); return { c, d: x.getImageData(0, 0, W, H).data }; };
