@@ -87,7 +87,7 @@
 
   async function slide(film, look, name, { title, ...given }) {
     const v = await video(film, look, 'slide', given), c = J.canvas(v.width, v.height);
-    J.compose(c.getContext('2d'), v.width, v.height, await film.picture(film.round.loops ? film.round.from : film.round.from + film.round.length), film, look);
+    J.compose(c.getContext('2d'), v.width, v.height, await film.picture(film.round.cover ?? (film.round.loops ? film.round.from : film.round.from + film.round.length)), film, look);
     const cover = new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer());
     const small = Math.max(film.width, film.height) <= 400;
     return { ...v, pptx: J.pptx({ video: v.mp4, cover, width: v.width, height: v.height, seconds: v.seconds, loops: film.round.loops, share: small ? 0.6 : 1, ground: v.width / v.height >= 16 / 9 ? { from: look.top, to: look.bottom } : { from: look.left, to: look.right, across: true }, name, title }) };

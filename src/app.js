@@ -8,7 +8,7 @@
   let w = J.words[lang];
 
   let file = null;    // { text, name }: what was dropped
-  let film = null, look = null, dark = false, ground = null, seconds = null, turn = 0, work = null, result = null, troubled = null, replay = 0;
+  let film = null, look = null, dark = false, ground = null, seconds = null, part = null, turn = 0, work = null, result = null, troubled = null, replay = 0;
 
   // ---- words
   function speak() {
@@ -63,13 +63,13 @@
   const at = place => { $('start').hidden = place !== 'start'; $('work').hidden = place !== 'work'; document.body.classList.toggle('working', place === 'work'); };
   function quiet() { work?.abort(); work = null; clearInterval(replay); $('job').hidden = true; $('done').hidden = true; if (result) { result.urls.forEach(u => URL.revokeObjectURL(u)); result = null; } }
   async function open(what) {
-    quiet(); film?.close?.(); film = look = null; if (what !== file) { file = what; dark = false; ground = null; seconds = null; } troubled = null;
+    quiet(); film?.close?.(); film = look = null; if (what !== file) { file = what; dark = false; ground = null; seconds = part = null; } troubled = null;
     const mine = ++turn, job = work = new AbortController();
     $('trouble').hidden = true; at('work'); $('show').replaceChildren(); $('busy').hidden = false; $('busy').lastChild.textContent = w.reading; $('file-name').textContent = what.name; $('how-long').textContent = ''; $('notes').replaceChildren(); $('tune').hidden = true; places(false); scrollTo(0, 0);
     let fresh = null;
     try {
       await J.breathe(); await new Promise(ok => { requestAnimationFrame(() => ok()); setTimeout(ok, 60); });
-      fresh = await J.open(what.text, { dark, seconds, signal: job.signal, onStep: () => { if (mine === turn) $('busy').lastChild.textContent = w.watching; } });
+      fresh = await J.open(what.text, { dark, seconds, part, signal: job.signal, onStep: () => { if (mine === turn) $('busy').lastChild.textContent = w.watching; } });
       const l = await J.lookAround(fresh); if (mine !== turn) return fresh.close?.();
       if (fresh.libraries?.length && (l.empty || !fresh.moving || fresh.errors?.length)) throw new J.Trouble('library');
       if (l.empty) throw new J.Trouble('blank');
@@ -102,22 +102,23 @@
     // a page plays in a closed box: no way in, no way out, no internet
     const f = el('iframe', { title: file.name, tabIndex: -1 }); f.setAttribute('sandbox', film.kind === 'live' ? 'allow-scripts' : ''); f.style.width = film.width + 'px'; f.style.height = film.height + 'px';
     // it may go to another address long after we have seen enough: then it starts again, or an error page would stand here
-    let began = 0, ours = false; const play = () => { ours = true; f.srcdoc = J.closedPage(film.playing, dark); }; f.onload = () => { if (ours) { ours = false; began = performance.now(); } else if (performance.now() - began > 500) play(); };
+    let began = 0, ours = false; const play = () => { ours = true; f.srcdoc = J.closedPage(film.playing, dark, film.glide); }; f.onload = () => { if (ours) { ours = false; began = performance.now(); } else if (performance.now() - began > 500) play(); };
+    if (document.hidden) addEventListener('visibilitychange', play, { once: true }); // it did not know its size yet
     play(); again(play); put(el('div', { className: 'frame' }, f), film.width, film.height);
   }
 
   const nice = s => String(+s.toFixed(s < 10 ? 1 : 0));
   function about() {
-    const r = film.round, dead = !film.moving; $('file-name').textContent = file.name; $('how-long').textContent = dead ? '' : r.unsure ? '' : r.chosen ? w.chosen(nice(r.length)) : r.loops ? w.loops(nice(r.length)) : w.once(nice(r.length));
-    const notes = dead ? ['still', ...(film.kind === 'svg' ? ['picture'] : [])] : [...film.notes].filter(n => w.notes[n] && !(n === 'script' && film.kind !== 'svg'));
-    $('notes').replaceChildren(...notes.map(n => { const b = /^(still|fonts|pictures|styles)$/.test(n) && el('button', { className: 'soft small', type: 'button', textContent: w.ask }); if (b) b.onclick = () => askFor(b, n === 'still' ? w.requestStart : w.request); return el('div', { className: 'card say' }, el('p', { textContent: w.notes[n] }), ...(b ? [b] : [])); }));
+    const r = film.round, dead = !film.moving; $('file-name').textContent = file.name; const long = r.unsure ? '' : r.chosen ? w.chosen(nice(r.length)) : r.loops ? w.loops(nice(r.length)) : w.once(nice(r.length)); $('how-long').textContent = dead ? '' : film.glide ? w.scrolls(nice(r.length)) : film.screens ? w.firstOnly(long) : long;
+    const why = film.why || (film.screens ? 'long' : ''), rest = [...film.notes].filter(n => w.notes[n] && !(n === 'script' && film.kind !== 'svg')), notes = dead ? [why ? 'still-' + why : 'still', ...(film.kind === 'svg' && !why ? ['picture'] : []), ...rest.filter(n => /^(pictures|styles|frames)$/.test(n) && n !== why)] : rest;
+    $('notes').replaceChildren(...notes.map(n => { const still = /^still(?!-(browser|inside|long))/.test(n), b = (still || /^(fonts|pictures|styles)$/.test(n)) && el('button', { className: 'soft small', type: 'button', textContent: w.ask }); if (b) b.onclick = () => askFor(b, n === 'still-error' ? w.requestMend : still && n !== 'still-styles' ? w.requestStart : w.request); return el('div', { className: 'card say' }, el('p', { textContent: w.notes[n] }), ...(b ? [b] : [])); }));
     // small choices, only when there is something to choose
     const tune = [], group = (label, ...kids) => { const id = 't' + tune.length; tune.push(el('div', { role: 'group' }, el('span', { id, textContent: label }), ...kids)); tune[tune.length - 1].setAttribute('aria-labelledby', id); };
     const seg = (list, now, pick) => el('div', { className: 'seg' }, ...list.map(([v, t]) => { const b = el('button', { type: 'button', textContent: t }); b.setAttribute('aria-pressed', v === now); b.onclick = () => pick(v); return b; }));
-    if (dead) { $('tune').hidden = true; return; }
-    if (r.unsure || r.chosen) group(w.unsure, seg([5, 10, 15, 30].map(s => [s, w.seconds(s)]), Math.round(r.length), s => { seconds = s; film.round = { ...r, length: s, unsure: false, chosen: true, loops: true }; quiet(); preview(); about(); places(true); }));
-    if (film.theme) group(w.look, seg([[false, w.light], [true, w.dark]], dark, d => { if (d !== dark) { dark = d; ground = null; open(file); } }));
-    if (look.seeThrough) {
+    if (film.screens) group(w.part, seg([['top', w.top], ['whole', w.whole]], film.part, p => { if (p !== film.part) { part = p; seconds = null; open(file); } }));
+    if (!dead && (r.unsure || r.chosen)) group(w.unsure, seg([5, 10, 15, 30].map(s => [s, w.seconds(s)]), Math.round(r.length), s => { seconds = s; film.round = { ...r, length: s, unsure: false, chosen: true, loops: true }; quiet(); preview(); about(); places(true); }));
+    if (film.theme && !dead) group(w.look, seg([[false, w.light], [true, w.dark]], dark, d => { if (d !== dark) { dark = d; ground = null; open(file); } }));
+    if (look.seeThrough && !dead) {
       const now = ground || look.top, dot = (c, t) => { const b = el('button', { type: 'button', className: 'dot', title: t }, el('i')); b.setAttribute('aria-label', t); b.firstChild.style.background = '#' + c; b.setAttribute('aria-pressed', now === c); b.onclick = () => paintBehind(c); return b; };
       const any = el('label', { className: 'dot any', title: w.own }, el('i'), el('input', { type: 'color', value: '#' + now.toLowerCase() })); any.lastChild.setAttribute('aria-label', w.own); any.lastChild.oninput = e => { ground = e.target.value.slice(1).toUpperCase(); $('show').style.setProperty('--behind', '#' + ground); }; any.lastChild.onchange = e => paintBehind(e.target.value.slice(1).toUpperCase());
       if (now !== 'FFFFFF' && now !== '1C1C1E') { any.setAttribute('aria-pressed', 'true'); any.firstChild.style.background = '#' + now; }
@@ -170,7 +171,7 @@
     if (!first) return;
     // the stage now shows the very file that was saved
     const shown = where === 'chat' ? el('img', { alt: files[0].name, src: result.urls[0] }) : el('video', { src: result.urls[where === 'slide' ? 1 : 0], muted: true, loop: true, autoplay: true, playsInline: true });
-    if (result.last && where !== 'chat') shown.poster = result.last; put(shown, result.width, result.height); shown.play?.().catch(() => {});
+    if (result.last && where !== 'chat') shown.poster = result.last; put(shown, result.width, result.height); shown.play?.().catch(() => {}); if (where !== 'chat') J.wake(shown);
     if (!phone) save(0); say($('done-title').textContent); $('done-title').focus({ preventScroll: true });
     if ($('done').getBoundingClientRect().bottom > innerHeight) $('done').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }

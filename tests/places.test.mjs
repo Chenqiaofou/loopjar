@@ -9,6 +9,7 @@ const inPage = readFileSync(join(ROOT, 'tests/in-page.js'), 'utf8'), sample = f 
 const PARTS = {
   'the goldfish, a story that plays once, a spinner': ['samples/smil-story.svg', 'samples/css-spinner.svg'],
   'pages, with and without scripts': ['pages/css-card.html', 'pages/script-canvas.html', 'pages/script-dom.html'],
+  'a page that is scrolled': ['pages/scroll-reveal.html'],
   'colours, odd shapes and pictures': ['samples/flat-colours.svg', 'samples/odd-size.svg', 'samples/picture-inside.svg', 'samples/both-kinds.svg', 'pages/poster.html'],
 };
 test('every place', { timeout: 400000 * SLOW, concurrency: true }, async t => {
@@ -24,6 +25,18 @@ test('every place', { timeout: 400000 * SLOW, concurrency: true }, async t => {
 test('small things that move, and what stands still', { timeout: 120000 * SLOW }, t => chrome(async open => {
   const p = await open(HOME); await p.js(readFileSync(join(ROOT, 'tests/small-things.js'), 'utf8') + inPage + ';0'); const results = await p.js(`checkLoopjar({ goldfish: null })`);
   for (const r of results) t.diagnostic(`${r.ok ? 'ok' : 'NOT OK'} ${r.name}: ${r.note} (${r.ms} ms)`); assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.ok(results.length > 25);
+}));
+
+// Seen in Firefox: a cursor one or two points wide was not there at all when the page was looked at from further away.
+test('a thin cursor is seen, also where thin things are left out', { timeout: 60000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME); await p.js(readFileSync(join(ROOT, 'tests/small-things.js'), 'utf8') + inPage + ';leaveOutThinThings();smallThings=Object.fromEntries(Object.entries(smallThings).filter(([n])=>/cursor|script that only counts/.test(n)));0'); const results = await p.js(`checkLoopjar({ goldfish: null })`);
+  assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.equal(results.length, 6);
+}));
+
+// Down the whole page when it moves as it is scrolled, the first screen when it does not, and a reason when nothing moves at all.
+test('pages that move when they are scrolled, and pages that wait for somebody', { timeout: 180000 * SLOW }, t => chrome(async open => {
+  const p = await open(HOME); await p.js(readFileSync(join(ROOT, 'tests/scroll-pages.js'), 'utf8') + inPage + ';0'); const results = await p.js(`checkLoopjar({ goldfish: null })`);
+  for (const r of results) t.diagnostic(`${r.ok ? 'ok' : 'NOT OK'} ${r.name}: ${r.note} (${r.ms} ms)`); assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.ok(results.length >= 24);
 }));
 
 // Seen in Firefox on Windows: every colour a little wrong, 7 to 10 of 255. The page has to notice it, whatever the browser is called.

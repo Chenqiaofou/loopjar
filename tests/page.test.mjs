@@ -93,9 +93,45 @@ test('small choices appear only when there is something to choose', { timeout: 6
   await drop(p, 'still.svg', sample('samples/still.svg')); await until(p, `document.getElementById('file-name').textContent==='still'&&!!Loopjar.app.film`); assert.ok(await p.js(`document.getElementById('places').hidden`)); const notes = () => p.js(`document.getElementById('notes').innerText`); assert.match(await notes(), /Nothing here moves by itself[^]*Copy a request[^]*Insert, then Pictures/);
   // nothing moves: there is a way on, for a picture and for a page that waits for a click. A cursor is enough to go on as usual
   const page = (css, script) => `<!doctype html><title>x</title><style>i{position:absolute;left:300px;top:200px;width:2px;height:20px;background:#111;${css}}@keyframes k{50%{opacity:0}}</style><i></i><script>${script}</script>`;
-  await drop(p, 'click.html', page('', `onclick=()=>{document.querySelector('i').style.animation='k 1s step-end infinite'}`)); await until(p, `document.getElementById('file-name').textContent==='click'&&!!Loopjar.app.film`); assert.ok(await p.js(`document.getElementById('places').hidden`)); assert.match(await notes(), /start with a click/); assert.doesNotMatch(await notes(), /Pictures/);
+  await drop(p, 'click.html', page('', `onclick=()=>{document.querySelector('i').style.animation='k 1s step-end infinite'}`)); await until(p, `document.getElementById('file-name').textContent==='click'&&!!Loopjar.app.film`); assert.ok(await p.js(`document.getElementById('places').hidden`)); assert.match(await notes(), /wait for a click/); assert.doesNotMatch(await notes(), /Pictures/);
   await p.js(`globalThis.copied='';navigator.clipboard.writeText=async t=>{copied=t};document.querySelector('#notes button').click()`); await until(p, `!!copied`); assert.match(await p.js(`copied`), /start by itself as soon as the file is opened/);
   await drop(p, 'cursor.html', page('animation:k 1s step-end infinite', '1')); await until(p, `document.getElementById('file-name').textContent==='cursor'&&!!Loopjar.app.film`); assert.ok(await p.js(`!document.getElementById('places').hidden`)); assert.equal(await notes(), ''); assert.match(await p.js(`document.getElementById('how-long').textContent`), /Repeats every 1 second/);
+}));
+
+// A page of several screens: it is said which part is taken, the preview shows that part, and one click takes the other one.
+const pages = sample('scroll-pages.js') + ';0', open_ = name => `document.getElementById('file-name').textContent===${JSON.stringify(name)}&&!!Loopjar.app.film&&!Loopjar.app.busy`;
+test('a page longer than the screen: which part it is can be seen, and changed', { timeout: 90000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME, { lang: 'en-US' }), line = () => p.js(`document.getElementById('how-long').textContent`), notes = () => p.js(`document.getElementById('notes').innerText`), pick = async (which, part) => { await p.js(`[...document.querySelectorAll('#tune .seg button')].find(b=>b.textContent==='${which}').click()`); await until(p, `Loopjar.app.film?.part==='${part}'&&!Loopjar.app.busy`); };
+  await p.js(`globalThis.down=0;addEventListener('message',e=>{if(e.source===document.querySelector('#show iframe')?.contentWindow&&e.data?.y>=0)down=e.data.y});0`); const tells = text => text.replace('</body>', `<script>setInterval(()=>parent.postMessage({y:scrollY},'*'),100)</script></body>`);
+  await drop(p, 'shop.html', tells(sample('pages/scroll-reveal.html'))); await until(p, open_('shop')); assert.match(await line(), /^Scrolls down the whole page once, [\d.]+ seconds$/); assert.match(await p.js(`document.getElementById('tune').innerText.replace(/\\s+/g,' ')`), /^Which part\? First screen Whole page/); await until(p, `down>300`, 15000);
+  await pick('First screen', 'top'); assert.match(await line(), /^First screen only · Plays once, 1\.\d* seconds$/); await p.js('down=0'); await wait(2500); assert.equal(await p.js('down'), 0, 'the preview shows another part than the file');
+  await p.js(`document.querySelector('[data-place=chat]').click()`); await until(p, `!!Loopjar.app.result`); assert.ok(await p.js(`Loopjar.app.result.length===undefined&&Loopjar.app.film.round.length<2`)); await pick('Whole page', 'whole'); assert.match(await line(), /^Scrolls/); await until(p, `down>300`, 15000);
+  // nothing in it moves: said so, and the page itself can still go by
+  await p.js(pages); await drop(p, 'text.html', await p.js(`scrollPages['a long page where nothing moves'].page`)); await until(p, open_('text')); assert.match(await notes(), /not even when it is scrolled/); assert.ok(await p.js(`document.getElementById('places').hidden`)); await pick('Whole page', 'whole'); assert.equal(await notes(), ''); assert.ok(await p.js(`!document.getElementById('places').hidden`));
+  // the next file starts from the beginning, without the choice of the last one
+  await drop(p, 'top.html', await p.js(`scrollPages['a long page that moves only at the top'].page`)); await until(p, open_('top')); assert.equal(await line(), 'First screen only · Repeats every 2 seconds'); assert.deepEqual(quiet(p), []);
+}));
+test('nothing moves: the reason is named, in both languages', { timeout: 90000 * SLOW }, () => chrome(async open => {
+  const said = { 'it waits for a click': [/wait for a click/, /点一下/], 'it waits for the mouse': [/under the mouse/, /放上鼠标/], 'it has a wheel of its own': [/turns its pages itself/, /自己管翻页/], 'its script fails': [/stops with an error/, /出错/], 'just a picture': [/Nothing here moves by itself/, /不会动/] };
+  await Promise.all(['en-US', 'zh-CN'].map(async (lang, i) => { const p = await open(HOME, { lang }); await p.js(pages); await p.js(`globalThis.copied='';navigator.clipboard.writeText=async t=>{copied=t};0`);
+    for (const [name, words] of Object.entries(said)) { await drop(p, name + '.html', await p.js(`scrollPages[${JSON.stringify(name)}].page`)); await until(p, open_(name)); assert.match(await p.js(`document.getElementById('notes').innerText`), words[i], name); }
+    await drop(p, 'e.html', await p.js(`scrollPages['its script fails'].page`)); await until(p, open_('e')); await p.js(`document.querySelector('#notes button').click()`); await until(p, `!!copied`); assert.match(await p.js(`copied`), [/find the error and mend it/, /找到错误并修好/][i]); }));
+}));
+// Seen on a computer that was busy with everything at once: the page came after the eight seconds it is given, and was taken for a second one. The clock runs a hundred times as fast here.
+test('a page that needs long to load has not gone away', { timeout: 60000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME), slow = `<!doctype html><title>x</title><style>i{position:absolute;width:200px;height:200px;background:#e33;animation:k 1s infinite}@keyframes k{50%{transform:translateX(500px)}}</style><i></i><script>let x=0;for(let i=0;i<9e8;i++)x+=i%7;document.title=x</script>`;
+  assert.equal(await p.js(`(async()=>{const J=Loopjar,pause=J.pause;J.pause=ms=>pause(ms/100);try{const f=await J.open(${JSON.stringify(slow)});return f.moving+' every '+f.round.length}catch(e){return e.word||String(e)}})()`), '1 every 1');
+}));
+// A new page in a frame has no size as long as nobody looks at the tab. Its scripts must not notice.
+test('a tab that nobody looks at', { timeout: 90000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME, { lang: 'en-US' }); await p.js(pages); await open(HOME); assert.equal(await p.js(`document.visibilityState`), 'hidden');
+  assert.deepEqual(await p.js(`(async()=>{const out=[];for(const n of ['as AOS does it','a part that is held while the page goes on','a canvas that asks how large it is']){const f=await Loopjar.open(scrollPages[n].page);out.push(f.part+' '+(f.screens||1)+' '+f.moving);f.close()}return out})()`), ['whole 4 1', 'whole 5 1', 'undefined 1 1']);
+}));
+// Seen in Safari, once in two hundred films: the player reads the head of the file and stops, without an error.
+test('a player that falls asleep is woken', { timeout: 60000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME, { lang: 'en-US' }); await drop(p, 'ok.svg', sample('samples/css-spinner.svg')); await until(p, settled);
+  await p.js(`{const P=HTMLMediaElement.prototype,load=P.load,on=e=>!!e.closest('#show')&&!e.woken;for(const k of ['readyState','networkState']){const get=Object.getOwnPropertyDescriptor(P,k).get;Object.defineProperty(P,k,{get(){return on(this)?1:get.call(this)}})}P.load=function(){if(this.closest('#show'))this.woken=true;return load.call(this)}}0`);
+  await p.js(`document.querySelector('[data-place=post]').click()`); await until(p, `!!Loopjar.app.result`); await until(p, `document.querySelector('#show video')?.woken&&!document.querySelector('#show video').paused`, 15000); assert.deepEqual(quiet(p), []);
 }));
 
 test('a page that asks for less motion still moves, and one that asks for the dark gets the chosen look', { timeout: 60000 * SLOW }, () => chrome(async open => {

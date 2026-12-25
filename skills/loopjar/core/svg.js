@@ -156,12 +156,13 @@
       const css = J.tameCss(root, copy, room.win), smil = J.tameSmil(root);
       const round = J.findRound([...css.rhythm, ...(smil ? smil.rhythm : [])]);
       css.settle(round);
+      const moving = round.length ? css.count + (smil ? smil.count : 0) : 0, why = moving ? '' : J.waitsFor(room.win, [], true);
       const old = (root.getAttribute('style') || '').trim();
       root.setAttribute('style', `${old}${old && !old.endsWith(';') ? ';' : ''}--lj:@LJ@s;color-scheme:only ${dark ? 'dark' : 'light'}`);
       const write = () => new XMLSerializer().serializeToString(root);
       const fixed = smil ? null : write().split('@LJ@');
       return {
-        kind: 'svg', playing, width, height, round, theme, notes, moving: css.count + (smil ? smil.count : 0), hasFonts: /@font-face/i.test(text), hasPictures: /<image|url\(["']?data:/i.test(text),
+        kind: 'svg', playing, width, height, round, theme, notes, moving, why, hasFonts: /@font-face/i.test(text), hasPictures: /<image|url\(["']?data:/i.test(text),
         picture(t) { return J.picture(this.frame(t)); },
         frame(t) { t = +t.toFixed(6); if (fixed) return fixed.join(t); smil.at(t, round); return write().split('@LJ@').join(t); },
       };

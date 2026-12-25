@@ -4,7 +4,7 @@ description: Turn an animation (an animated SVG, or an HTML page with CSS, canva
 license: MIT
 compatibility: Python 3.9 or newer, standard library only. Chrome, Chromium or Edge to draw the pictures.
 metadata:
-  version: "0.1.3"
+  version: "0.1.4"
 ---
 
 # loopjar
@@ -29,6 +29,7 @@ python3 "SKILL/scripts/loopjar.py" rocket.svg --into talk.pptx --for slide,tikto
 - `slide` is a `.pptx`, `tiktok` a vertical MP4, `post` an MP4 in the shape of the animation, `chat` a GIF under 5 MB. They repeat, and they have no sound.
 - The files land next to the animation. `--out FOLDER` puts them elsewhere. The user's files are never overwritten, and their deck is never changed: they get a copy. Always start from their original deck, not from the copy. Drafts of an earlier run are replaced.
 - How long, how large and which background is worked out by itself. Only if the user wants something else: `--seconds 20`, `--dark`, `--background 1A2B3C`.
+- A web page that moves when it is scrolled goes by once, from top to bottom. A longer page that does not: its first screen. The first line says which it was. The other way: `--top`, `--whole`.
 - It takes a few seconds to a minute. Exit code 0: made. 1: something could not be opened, and it says what to mend. 3: there is no browser, or a sandbox stops it. Then try once more outside the sandbox.
 
 **You make the animation yourself?** One `.svg` or `.html` file, 1920x1080 for a slide (if the deck has another shape, the script says so). For TikTok a second one of 1080x1920 fills the whole screen; from a wide one it extends the background above and below. Let the end meet the beginning, and let it move by itself, without a click. Give it a `<title>`: it is read out to people who cannot see the slide.

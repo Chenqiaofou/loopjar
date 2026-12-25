@@ -1,5 +1,5 @@
 """Runs a script the way Windows would, on a Mac or Linux: a file that is still open cannot be deleted or moved, and
-resolve() leaves a folder that is not there yet as it was typed (Python 3.9 on Windows).
+resolve() leaves a folder that is not there yet as it was typed (Python 3.9 on Windows). Lines end with \\r\\n.
 
     python tests/like-windows.py script.py arguments...
 
@@ -42,7 +42,9 @@ def hook(event, args):
 
 
 if __name__ == '__main__':
-    if FDS: sys.addaudithook(hook); pathlib.Path.resolve = resolve  # Windows itself does it better
+    if FDS:  # Windows itself does it better
+        sys.addaudithook(hook); pathlib.Path.resolve = resolve
+        for stream in (sys.stdout, sys.stderr): stream.reconfigure(newline='\r\n')
     sys.argv = sys.argv[1:]
     sys.path[0] = os.path.dirname(os.path.abspath(sys.argv[0]))
     runpy.run_path(sys.argv[0], run_name='__main__')

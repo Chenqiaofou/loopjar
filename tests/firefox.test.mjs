@@ -16,8 +16,8 @@ test('Firefox', { skip: !here && 'needs geckodriver', timeout: 600000 * SLOW }, 
     const s = await ask('', { capabilities: { alwaysMatch: { 'moz:firefoxOptions': { args: ['-headless'] } } } }); id = '/' + s.sessionId; t.diagnostic('Firefox ' + s.capabilities.browserVersion);
     await ask(id + '/timeouts', { script: 500000 }); await ask(id + '/url', { url: HOME });
     const samples = Object.fromEntries(['samples/flat-colours.svg', 'samples/smil-story.svg', 'samples/picture-inside.svg', 'samples/both-kinds.svg', 'samples/css-paints.svg', 'pages/css-card.html', 'pages/script-canvas.html', 'pages/script-dom.html'].map(f => [f, readFileSync(join(ROOT, 'tests', f), 'utf8')]));
-    const results = JSON.parse(await ask(id + '/execute/async', { script: readFileSync(join(ROOT, 'tests/small-things.js'), 'utf8') + readFileSync(join(ROOT, 'tests/in-page.js'), 'utf8') + ';const done=arguments[1];checkLoopjar(arguments[0]).then(r=>done(JSON.stringify(r)),e=>done(JSON.stringify([{name:"start",ok:false,note:String(e)}])));', args: [samples] }));
+    const results = JSON.parse(await ask(id + '/execute/async', { script: readFileSync(join(ROOT, 'tests/small-things.js'), 'utf8') + readFileSync(join(ROOT, 'tests/scroll-pages.js'), 'utf8') + readFileSync(join(ROOT, 'tests/in-page.js'), 'utf8') + ';const done=arguments[1];checkLoopjar(arguments[0]).then(r=>done(JSON.stringify(r)),e=>done(JSON.stringify([{name:"start",ok:false,note:String(e)}])));', args: [samples] }));
     for (const r of results) t.diagnostic(`${r.ok ? 'ok' : 'NOT OK'} ${r.name}: ${r.note} (${r.ms} ms)`);
-    assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.ok(results.length >= 65);
+    assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.ok(results.length >= 89);
   } finally { if (id) await ask(id, null, 'DELETE').catch(() => {}); app.kill(); }
 });

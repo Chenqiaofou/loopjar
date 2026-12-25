@@ -40,6 +40,14 @@ TROUBLE = {
     'empty': ('the file is empty', 'Check that the animation was saved.'),
     'blank': ('it opens, but there is nothing to see', 'Something it needs may be missing, or its script failed. Mend it, then run the same command.'),
     'still': ('nothing in it moves by itself', 'If a click, the mouse or scrolling starts it, make a copy that starts by itself as soon as it is opened, then run the same command with the copy. If it is a plain picture, put the picture itself into the slide.'),
+    'still-click': ('nothing in it moves by itself: it seems to wait for a click', 'Make a copy that starts by itself as soon as it is opened, then run the same command with the copy.'),
+    'still-mouse': ('nothing in it moves by itself: it seems to wait for the mouse', 'Make a copy that starts by itself as soon as it is opened, then run the same command with the copy.'),
+    'still-wheel': ('nothing in it moves by itself: it turns its pages itself, and only for a real mouse wheel or finger', 'Make a copy in which a timer turns the pages, then run the same command with the copy.'),
+    'still-error': ('nothing in it moves, because its script stops with an error', 'Mend the error, then run the same command.'),
+    'still-styles': ('nothing in it moves. What makes it move may be a style sheet on the internet, and loopjar never goes online', 'Save the style sheet next to the file and point the <link> at it. Then run the same command.'),
+    'still-browser': ('it moves when it is scrolled, in a way this browser does not know yet (animation-timeline)', 'Tell the user that it needs a newer Chrome or Edge.'),
+    'still-inside': ('what moves in it is a GIF or a video, and those do not come along', 'Put that GIF or video into the slide as it is.'),
+    'still-long': ('nothing in it moves, not even when it is scrolled', 'It is longer than one screen. If the page itself should go by from top to bottom, run the same command with --whole. If something should move by itself, make a copy that does.'),
     'library': ('it needs a script from the internet, and loopjar never goes online', 'Put the library next to the file (from node_modules, or a copy the user agrees to download), and point the <script src> at it. Then run the same command.'),
     'stuck': ('it never comes to rest, so it was stopped', 'Look for a loop without an end in its script.'),
     'left': ('the page goes to another address by itself', 'Make a copy with only the animation, without the line that changes the address or loads the page again. Then run the same command with the copy.'),
@@ -167,7 +175,7 @@ def read(path):
 def ask(tab, call, wait):
     got = tab.js(call, wait=wait)
     if isinstance(got, dict) and got.get('trouble'):
-        what, do = TROUBLE.get(got['trouble'], TROUBLE['oops'])
+        what, do = TROUBLE.get(f'{got["trouble"]}-{got.get("why")}') or TROUBLE.get(got['trouble'], TROUBLE['oops'])
         more = [m for m in [got.get('detail') if got['trouble'] in ('library', 'oops', 'memory') else ''] + (got.get('errors') or []) if m]
         raise Stop(what + (':\n  ' + '\n  '.join(m[:200] for m in more) if more else ''), do)
     return got
@@ -181,7 +189,7 @@ def fetch(tab, i, total, out):
 
 def sheet(tab, name, scratch):
     """Plays the finished file, holds it against the animation, and saves six moments of it."""
-    got = tab.js('bench.look()', wait=120)
+    got = tab.js('bench.look()', wait=600)
     if got.get('trouble'): return None, f'NOT CHECKED: the finished file could not be played here ({got.get("detail")}). Open it before you say that it works.'
     if not got['seen']: return None, 'NOT CHECKED: this browser cannot play the finished file. Say so to the user.'
     picture = another(scratch / f'{name}.png')
@@ -193,8 +201,8 @@ def sheet(tab, name, scratch):
 def make(tab, path, places, a, scratch):
     text, whole = read(path)
     for at in range(0, len(text), 4_000_000): tab.js(f'bench.put({json.dumps(text[at:at + 4_000_000])})')
-    film = ask(tab, f'bench.open({json.dumps(dict(dark=a.dark, seconds=a.seconds, ground=a.background))})', 180)
-    about = f'{film["width"]:.0f}x{film["height"]:.0f}, ' + (f'{length(film["seconds"])} long' if film['unsure'] else f'repeats every {length(film["seconds"])}' if film['loops'] else f'plays once, {length(film["seconds"])}')
+    film = ask(tab, f'bench.open({json.dumps(dict(dark=a.dark, seconds=a.seconds, ground=a.background, part=a.part))})', 180)
+    about = f'{film["width"]:.0f}x{film["height"]:.0f}, ' + (f'scrolled down the whole page once ({film["screens"]:.1f} screens), {length(film["seconds"])}' if film.get('part') == 'whole' else f'{length(film["seconds"])} long' if film['unsure'] else f'repeats every {length(film["seconds"])}' if film['loops'] else f'plays once, {length(film["seconds"])}')
     print(f'{shown(path)}: {about}')
     out, stem = full(a.out) if a.out else path.resolve().parent, re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', path.stem).strip() or 'animation'
     out.mkdir(parents=True, exist_ok=True)
@@ -217,6 +225,8 @@ def make(tab, path, places, a, scratch):
         if n in NOTES: print('  note: ' + NOTES[n])
     if whole.missing: print('  note: not found next to the file, so it is missing: ' + ', '.join(json.dumps(m, ensure_ascii=False) for m in dict.fromkeys(whole.missing)))
     if film['errors']: print('  note: its script reported: ' + '; '.join(json.dumps(e, ensure_ascii=False) for e in film['errors']))
+    if film.get('part') == 'top': print(f'  note: only the first screen of this page, which is {film["screens"]:.1f} screens long. All of it, from top to bottom: --whole')
+    if film.get('part') == 'whole' and not a.part: print('  note: it moves when it is scrolled, so all of it goes by. Only its first screen: --top')
     if film['unsure']: print('  note: it never starts again by itself, so it was cut after 10 s. Another length: --seconds 20')
     if film['theme'] and not a.dark: print('  note: it also has a dark look: --dark')
     if film['seeThrough'] and not a.background: print(f'  note: it has no background of its own, so it stands on #{film["ground"]}. Another colour, such as that of the slides: --background 1A2B3C')
@@ -232,6 +242,8 @@ def main():
     p.add_argument('--after', type=int, metavar='N', help='with --into: after slide N. Without it: at the end')
     p.add_argument('--out', metavar='FOLDER', help='where the files go. Without it: next to the animation')
     p.add_argument('--seconds', type=float, help='how long, for animations made by a script that never repeat')
+    p.add_argument('--whole', dest='part', action='store_const', const='whole', help='a page longer than a screen: all of it, from top to bottom. By itself if it moves when it is scrolled')
+    p.add_argument('--top', dest='part', action='store_const', const='top', help='a page longer than a screen: only the first screen')
     p.add_argument('--dark', action='store_true', help='the dark look, if the file has two')
     p.add_argument('--background', metavar='RRGGBB', help='the colour behind a see-through animation')
     a = p.parse_args()

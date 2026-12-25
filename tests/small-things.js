@@ -34,3 +34,11 @@ globalThis.smallThings = (() => {
     'moving where nobody sees it': [page('@keyframes k{to{transform:rotate(1turn)}}i{animation:k 1s infinite}', '<h1>Hello</h1><i class="b" style="left:3000px;top:0;width:90px;height:20px;background:#e33"></i><i class="b" style="opacity:0;left:300px;top:300px;width:90px;height:20px;background:#e33"></i>'), null],
   };
 })();
+// As Firefox does it: what is thinner than a point of the picture is left out, or a whole point wide. For a test in another browser.
+globalThis.leaveOutThinThings = () => {
+  const P = CanvasRenderingContext2D.prototype, draw = P.drawImage;
+  P.drawImage = function (image, ...at) {
+    if (!(image instanceof HTMLImageElement) || at.length !== 4 || !(at[2] < image.naturalWidth)) return draw.call(this, image, ...at);
+    const c = document.createElement('canvas'), smooth = this.imageSmoothingEnabled; c.width = image.naturalWidth; c.height = image.naturalHeight; draw.call(c.getContext('2d'), image, 0, 0, c.width, c.height); this.imageSmoothingEnabled = false; draw.call(this, c, ...at); this.imageSmoothingEnabled = smooth;
+  };
+};

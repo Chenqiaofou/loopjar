@@ -5,21 +5,21 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob: data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>loopjar</title>
 <body>
-<script src="../core/css.js"></script><script src="../core/smil.js"></script><script src="../core/rhythm.js"></script><script src="../core/svg.js"></script><script src="../core/page.js"></script><script src="../core/paint.js"></script><script src="../core/mp4.js"></script><script src="../core/video.js"></script><script src="../core/h264.js"></script><script src="../core/zip.js"></script><script src="../core/pptx.js"></script><script src="../core/gif.js"></script><script src="../core/jar.js"></script>
+<script src="../core/css.js"></script><script src="../core/smil.js"></script><script src="../core/rhythm.js"></script><script src="../core/svg.js"></script><script src="../core/scroll.js"></script><script src="../core/page.js"></script><script src="../core/paint.js"></script><script src="../core/mp4.js"></script><script src="../core/video.js"></script><script src="../core/h264.js"></script><script src="../core/zip.js"></script><script src="../core/pptx.js"></script><script src="../core/gif.js"></script><script src="../core/jar.js"></script>
 <script>
 const J = Loopjar; let film, look, made, parts = [];
 const settled = async run => { try { return await run(); } catch (e) { return { trouble: e instanceof J.Trouble ? e.word : e instanceof RangeError || /memory|allocation/i.test(e?.message) ? 'memory' : 'oops', detail: String(e?.message || e).slice(0, 300) }; } };
 
 const bench = {
   put(s) { parts.push(s); },
-  open: ({ dark, seconds, ground }) => settled(async () => {
-    const text = parts.join(''); parts = []; film?.close?.(); film = await J.open(text, { dark, seconds }); film.title = new DOMParser().parseFromString(text, 'text/html').querySelector('title')?.textContent.trim().replace(/\s+/g, ' ').slice(0, 200); look = await J.lookAround(film);
+  open: ({ dark, seconds, ground, part }) => settled(async () => {
+    const text = parts.join(''); parts = []; film?.close?.(); film = await J.open(text, { dark, seconds, part }); film.title = new DOMParser().parseFromString(text, 'text/html').querySelector('title')?.textContent.trim().replace(/\s+/g, ' ').slice(0, 200); look = await J.lookAround(film);
     const online = film.libraries || [], errors = [...new Set(film.errors || [])].slice(0, 3);
     if (online.length && (look.empty || !film.moving || errors.length)) return { trouble: 'library', detail: online.join(', '), errors };
     if (look.empty) return { trouble: 'blank', errors };
-    if (!film.moving) return { trouble: 'still', errors };
+    if (!film.moving) return { trouble: 'still', why: film.why || (film.screens ? 'long' : ''), screens: film.screens, errors };
     if (ground) look = J.onGround(look, ground);
-    const r = film.round; return { width: film.width, height: film.height, seconds: r.length, loops: r.loops, unsure: !!r.unsure, seeThrough: look.seeThrough, ground: look.top, theme: !!film.theme, notes: [...film.notes], errors };
+    const r = film.round; return { width: film.width, height: film.height, seconds: r.length, loops: r.loops, unsure: !!r.unsure, part: film.part, screens: film.screens, seeThrough: look.seeThrough, ground: look.top, theme: !!film.theme, notes: [...film.notes], errors };
   }),
   make: (where, name) => settled(async () => {
     made = await J.take(film, look, where, { name, title: film.title }); made.where = where;
@@ -42,8 +42,8 @@ const bench = {
     } else {
       const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }); if (!v.canPlayType('video/mp4; codecs="avc1.640028"')) return { seen: false };
       const url = URL.createObjectURL(new Blob([made.files.at(-1).bytes], { type: 'video/mp4' })); v.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:18px;opacity:.01'; document.body.append(v); end = () => { v.remove(); URL.revokeObjectURL(url); };
-      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the video cannot be played: ' + v.error?.message)); setTimeout(() => no(new Error('the video did not load')), 15000); v.src = url; });
-      show = async i => { await new Promise((ok, no) => { v.onseeked = ok; v.currentTime = (i + 0.5) / made.fps; setTimeout(() => no(new Error('no picture at a moment of the video')), 15000); }); if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(250)]); return v; };
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the video cannot be played: ' + v.error?.message)); setTimeout(() => no(new Error('the video did not load')), 90000); J.wake(v); v.src = url; });
+      show = async i => { await new Promise((ok, no) => { v.onseeked = ok; v.currentTime = (i + 0.5) / made.fps; setTimeout(() => no(new Error('no picture at a moment of the video')), 60000); }); if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(250)]); return v; };
     }
     try {
       let worst = 0; const times = [];

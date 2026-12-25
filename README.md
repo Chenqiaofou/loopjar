@@ -65,6 +65,8 @@ The skill needs Python 3.9 or newer, and Chrome, Chromium or Edge. Nothing else 
 | **SVG** | CSS animations, SMIL (`<animate>` and family), gradients, filters, masks, embedded fonts and pictures |
 | **HTML with CSS animations** | yes |
 | **HTML with scripts** | mostly: canvas 2D, timers, `requestAnimationFrame`, Web Animations |
+| **Pages that move when you scroll** | yes: the whole page goes by once, from top to bottom, and stays at the end. Or one click, and it is only the first screen |
+| **Pages that wait for a click or the mouse** | no, nobody clicks in here. The page says so and gives you a sentence for your AI |
 | **Scripts or fonts from the internet** | no, loopjar never goes online. The page says so and gives you a sentence for your AI: "put everything into one file" |
 | **WebGL, Lottie, videos inside the page** | not yet |
 

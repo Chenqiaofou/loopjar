@@ -5,10 +5,10 @@ import { execFile } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, SLOW } from '../tools/chrome.mjs';
+import { chrome, HOME, ROOT, SLOW } from '../tools/chrome.mjs';
 
 const SCRIPT = join(ROOT, 'skills/loopjar/scripts/loopjar.py'), PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-const python = (args, cwd, env = {}) => new Promise(ok => execFile(PYTHON, args, { cwd, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...env } }, (e, out, err) => ok({ code: e ? e.code : 0, out: out + err })));
+const python = (args, cwd, env = {}) => new Promise(ok => execFile(PYTHON, args, { cwd, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...env } }, (e, out, err) => ok({ code: e ? e.code : 0, out: (out + err).replaceAll('\r\n', '\n') })));
 // as on Windows, where a file that is still open cannot be deleted
 const run = (cwd, ...args) => held(cwd, 0, ...args), held = (cwd, seconds, ...args) => python([join(ROOT, 'tests/like-windows.py'), SCRIPT, ...args], cwd, { HELD: String(seconds) });
 const folder = files => { const d = mkdtempSync(join(tmpdir(), 'loopjar skill ')); for (const f of files) copyFileSync(join(ROOT, 'tests', f), join(d, f.split('/').pop())); return d; };
@@ -101,7 +101,14 @@ test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
   t.test('a cursor on a large page is enough, and a page that waits for a click is not', async () => {
     const d = folder([]), page = (css, script) => `<!doctype html><style>i{position:absolute;left:300px;top:200px;width:2px;height:20px;background:#111;${css}}@keyframes k{50%{opacity:0}}</style><p>Hello</p><i></i><script>${script}</script>`; writeFileSync(join(d, 'cursor.html'), page('animation:k 1s step-end infinite', '1')); writeFileSync(join(d, 'click.html'), page('', `onclick=()=>{document.querySelector('i').style.animation='k 1s infinite'}`));
     const one = await run(d, 'cursor.html', '--for', 'gif'); assert.equal(one.code, 0, one.out); assert.match(one.out, /repeats every 1 s/); assert.match(one.out, /matches the animation/);
-    const both = await run(d, 'cursor.html', 'click.html', '--for', 'gif', '--seconds', '2'); assert.equal(both.code, 1, both.out); assert.match(both.out, /cursor\.gif: a GIF/); assert.match(both.out, /click\.html: nothing in it moves by itself\n +If a click/); assert.deepEqual(readdirSync(d).filter(f => f.endsWith('.gif')), ['cursor.gif'], both.out);
+    const both = await run(d, 'cursor.html', 'click.html', '--for', 'gif', '--seconds', '2'); assert.equal(both.code, 1, both.out); assert.match(both.out, /cursor\.gif: a GIF/); assert.match(both.out, /click\.html: nothing in it moves by itself: it seems to wait for a click\n +Make a copy that starts by itself/); assert.deepEqual(readdirSync(d).filter(f => f.endsWith('.gif')), ['cursor.gif'], both.out);
+  });
+  t.test('a page longer than the screen: said which part it is, and the other one can be asked for', async () => {
+    const d = folder(['pages/scroll-reveal.html']); (0, eval)(readFileSync(join(ROOT, 'tests/scroll-pages.js'), 'utf8')); for (const [f, n] of [['text', 'a long page where nothing moves'], ['wheel', 'it has a wheel of its own'], ['error', 'its script fails'], ['mouse', 'it waits for the mouse']]) writeFileSync(join(d, f + '.html'), globalThis.scrollPages[n].page);
+    const all = await run(d, 'scroll-reveal.html'); assert.equal(all.code, 0, all.out); assert.match(all.out, /scrolled down the whole page once \(3\.\d screens\)/); assert.match(all.out, /matches the animation/); assert.match(all.out, /Only its first screen: --top/); assert.equal((await walk(join(d, 'scroll-reveal.pptx'))).slides[0].loops, false, 'it plays once and stays at the end');
+    const top = await run(d, 'scroll-reveal.html', '--for', 'gif', '--top'); assert.equal(top.code, 0, top.out); assert.match(top.out, /plays once, 1\.\d+ s/); assert.match(top.out, /only the first screen of this page, which is 3\.\d screens long\. All of it, from top to bottom: --whole/);
+    const still = await run(d, 'text.html', 'wheel.html', 'error.html', 'mouse.html', '--for', 'gif'); assert.equal(still.code, 1); for (const w of ['text.html: nothing in it moves, not even when it is scrolled', '--whole', 'wheel.html: nothing in it moves by itself: it turns its pages itself', 'error.html: nothing in it moves, because its script stops with an error', "reading 'classList'", 'mouse.html: nothing in it moves by itself: it seems to wait for the mouse']) assert.ok(still.out.includes(w), `"${w}" is missing in:\n${still.out}`); assert.deepEqual(readdirSync(d).filter(f => f.endsWith('.gif')), ['scroll-reveal.gif']);
+    const whole = await run(d, 'text.html', '--whole', '--for', 'gif'); assert.equal(whole.code, 0, whole.out); assert.match(whole.out, /text\.html: 1280x720, scrolled down the whole page once \(4\.0 screens\)/);
   });
   t.test('commands that run at the same time know their drafts afterwards', async () => {
     const d = folder([]), r = await python(['-c', MANY, join(SCRIPT, '..')], d, { TMPDIR: d, TEMP: d, TMP: d }); assert.equal(r.out.trim(), '0 of 60 forgotten');
@@ -120,13 +127,20 @@ test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
     const r = await run(d, 'still.svg', 'empty.html', 'gsap.html', 'words.txt', 'photo.png', 'lottie.json', 'away.html', 'nowhere.svg'); assert.equal(r.code, 1);
     for (const w of ['still.svg: nothing in it moves', 'empty.html: the file is empty', 'gsap.html: it needs a script from the internet', 'cdn.example.com/gsap.min.js', 'words.txt: this is not an animated', 'photo.png is not an SVG', 'lottie.json is a Lottie file', 'away.html: the page goes to another address by itself', 'there is no file']) assert.ok(r.out.includes(w), `"${w}" is missing in:\n${r.out}`); assert.deepEqual(readdirSync(d).filter(f => /pptx|mp4|gif/.test(f)), []);
     put('ok.svg', readFileSync(join(ROOT, 'tests/samples/css-spinner.svg'))); put('old.pptx', Buffer.from('d0cf11e0a1b11ae1', 'hex')); const old = await run(d, 'ok.svg', '--into', 'old.pptx'); assert.equal(old.code, 1); assert.match(old.out, /old \.ppt, or a deck with a password/); assert.ok(existsSync(join(d, 'ok.pptx')), 'the slide by itself should be there');
-    const none = await new Promise(ok => execFile(PYTHON, [SCRIPT, 'ok.svg'], { cwd: d, encoding: 'utf8', env: { PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', SYSTEMROOT: process.env.SYSTEMROOT || '', HOME: d, CHROME: join(d, 'no-browser') } }, (e, out) => ok({ code: e?.code, out })));
+    const none = await new Promise(ok => execFile(PYTHON, [SCRIPT, 'ok.svg'], { cwd: d, encoding: 'utf8', env: { PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', SYSTEMROOT: process.env.SYSTEMROOT || '', HOME: d, CHROME: join(d, 'no-browser') } }, (e, out) => ok({ code: e?.code, out: out.replaceAll('\r\n', '\n') })));
     if (none.code) { assert.equal(none.code, 3, none.out); assert.match(none.out, /needs Chrome or Edge/); }
   });
 });
 
+// Seen on a busy computer: the film took longer than 15 seconds to load, and a good film was called unchecked. Time runs 50 times as fast here.
+test('the check waits for a slow computer', { timeout: 60000 * SLOW }, () => chrome(async open => {
+  const p = await open(new URL('skills/loopjar/scripts/bench.html', HOME).href), r = await p.js(`(async()=>{bench.put(${JSON.stringify(readFileSync(join(ROOT, 'tests/samples/css-spinner.svg'), 'utf8'))});await bench.open({});await bench.make('post','x');const real=setTimeout,d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');globalThis.setTimeout=(f,ms,...a)=>real(f,ms>=5000?ms/50:ms,...a);Object.defineProperty(HTMLMediaElement.prototype,'src',{...d,set(v){real(()=>d.set.call(this,v),700)}});const r=await bench.look();return r.trouble?r:r.seen===false?'no player':r.apart<5})()`); assert.ok(r === true || r === 'no player', JSON.stringify(r));
+}));
+
 test('every trouble has words for the agent, and the skill names only options that exist', () => {
   const code = readFileSync(SCRIPT, 'utf8'), core = join(ROOT, 'skills/loopjar/core'); for (const f of readdirSync(core)) for (const [, w] of readFileSync(join(core, f), 'utf8').matchAll(/new J\.Trouble\('([\w-]+)'/g)) assert.ok(code.includes(`'${w}': (`), 'no words for ' + w);
+  // and every reason why nothing moves, also on the page and in both languages
+  const reasons = [...readFileSync(join(core, 'page.js'), 'utf8').match(/WHY = \[([^\]]+)\]/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), words = readFileSync(join(ROOT, 'src/words.js'), 'utf8'); assert.ok(reasons.length > 3); for (const w of [...reasons, 'error', 'browser', 'styles', 'long']) { assert.ok(code.includes(`'still-${w}': (`), 'no words for still-' + w); assert.equal(words.split(`'still-${w}': '`).length, 3, 'still-' + w); }
   const skill = readFileSync(join(ROOT, 'skills/loopjar/SKILL.md'), 'utf8'); for (const [o] of skill.matchAll(/--[a-z]+/g)) assert.ok(code.includes(`'${o}'`), o);
   const v = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version; assert.equal(JSON.parse(readFileSync(join(ROOT, '.claude-plugin/plugin.json'), 'utf8')).version, v); assert.ok(skill.includes(`version: "${v}"`));
 });

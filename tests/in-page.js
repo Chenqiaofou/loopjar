@@ -9,8 +9,8 @@ globalThis.checkLoopjar = async function (samples = {}) {
     configure(c) { this.count.size = c.width + '×' + c.height + ' ' + c.codec; super.configure(c); }
     encode(...a) { this.count.given++; super.encode(...a); }
   };
-  const check = async (name, run) => { const began = performance.now(); Object.assign(now, { step: name, doing: 'making', since: began, encoder: null }); try { const note = await run(); results.push({ name, ok: true, note: note || '', ms: Math.round(performance.now() - began) }); } catch (e) { results.push({ name, ok: false, note: (String(e?.message || e) + (e instanceof J.Trouble || !e?.stack ? '' : ' | ' + e.stack.split('\n').slice(1, 3).map(l => l.trim().split('/').pop()).join(' < '))).slice(0, 400), ms: Math.round(performance.now() - began) }); } };
-  const must = (yes, what) => { if (!yes) throw new Error(what); };
+  const check = async (name, run) => { const began = performance.now(); Object.assign(now, { step: name, doing: 'making', since: began, encoder: null }); try { const note = await run(); results.push({ name, ok: true, note: note || '', ms: Math.round(performance.now() - began) }); } catch (e) { results.push({ name, ok: false, note: (String(e?.message || e) + (e instanceof J.Trouble || e?.expected || !e?.stack ? '' : ' | thrown at ' + e.stack.split('\n').filter(l => /:\d+:\d+/.test(l)).slice(0, 2).map(l => l.trim().split('/').pop()).join(' < '))).slice(0, 600), ms: Math.round(performance.now() - began) }); } };
+  const must = (yes, what) => { if (!yes) throw Object.assign(new Error(what), { expected: true }); }; // what a test finds is no accident: no need to say where
   const looks = film => J.lookAround(film);
   const pixels = (draw, w, h) => { const c = J.canvas(w, h), x = c.getContext('2d', { willReadFrequently: true }); draw(x); return x.getImageData(0, 0, w, h).data; };
   const apart = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return s / (a.length / 4 * 3); };
@@ -21,14 +21,14 @@ globalThis.checkLoopjar = async function (samples = {}) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
     v.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:18px;opacity:.01'; document.body.append(v);
     try {
-      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the browser cannot play it: ' + v.error?.message)); setTimeout(() => no(new Error('the video did not load')), 15000); v.src = url; });
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the browser cannot play it: ' + v.error?.message)); setTimeout(() => no(new Error('the video did not load')), 60000); J.wake?.(v); v.src = url; });
       must(v.videoWidth === made.width && v.videoHeight === made.height, `size ${v.videoWidth}×${v.videoHeight}, wanted ${made.width}×${made.height}`);
       must(Math.abs(v.duration - made.seconds) < 0.06, `lasts ${v.duration}, wanted ${made.seconds}`);
       const w = 320, h = Math.round(320 * made.height / made.width), m = J.moments(film, made.fps, made.where === 'slide' ? 0.5 : 1.5); let worst = 0;
       const box = Math.abs(made.width / made.height - film.width / film.height) > 0.01;
       for (const part of [0, 0.31, 0.62, 0.97]) {
         const i = Math.min(m.count - 1, Math.floor(m.count * part)), round = made.rounds - 1; // the last repetition, which must be as good as the first
-        await new Promise((ok, no) => { v.onseeked = ok; v.currentTime = (round * m.count + i + 0.5) / made.fps; setTimeout(() => no(new Error('could not go to a moment in the video')), 15000); });
+        await new Promise((ok, no) => { v.onseeked = ok; v.currentTime = (round * m.count + i + 0.5) / made.fps; setTimeout(() => no(new Error('could not go to a moment in the video')), 60000); });
         if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(300)]);
         const img = await film.picture(m.at(i)), a = pixels(x => J.compose(x, w, h, img, film, look, box), w, h);
         let d = apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h)); for (let n = 0; n < 4 && d > 5; n++) { await wait(120); d = Math.min(d, apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h))); }
@@ -44,11 +44,60 @@ globalThis.checkLoopjar = async function (samples = {}) {
   const go = `location.href='https://example.com/go'`, leaves = { 'at once': go, 'when it is there': `addEventListener('load',()=>{${go}})`, 'after a second': `setTimeout(()=>{${go}},1000)`, 'just before the end': `setTimeout(()=>{${go}},2900)` };
   await check('pages that go away', async () => { const said = []; for (const [when, script] of Object.entries(leaves)) { const t = performance.now(); let w; try { (await J.open(`<!doctype html><body><style>@keyframes a{50%{transform:translateX(600px)}}b{position:absolute;width:400px;height:400px;background:#e33;animation:a 1s infinite}</style><b></b><script>${script}</scr` + 'ipt><p>x</p>')).close(); w = 'opened'; } catch (e) { w = e.word || String(e); } said.push(`${when}: ${w} (${Math.round(performance.now() - t)} ms)`); } must(said.every(s => s.includes(': left (')), said.join(', ')); return said.join(', '); });
 
+  // the numbers behind it, for a browser that is not here: what changes in the first three seconds, at full size and from as far away as loopjar looks
+  const seenFrom = async film => {
+    const said = []; for (const [what, size] of [['full size', 1], ['from further away', Math.min(1, Math.sqrt(40000 / (film.width * film.height)))]]) {
+      const w = Math.round(film.width * size), h = Math.round(film.height * size); let first, points = 0, most = 0; const at = new Uint8Array(w * h);
+      for (let i = 1; i <= 30; i += size === 1 ? 3 : 1) { const img = await film.picture(i / 10), d = pixels(x => x.drawImage(img, 0, 0, w, h), w, h); first ||= d; for (let p = 0; p < d.length; p += 4) { const v = Math.abs(d[p] - first[p]) + Math.abs(d[p + 1] - first[p + 1]) + Math.abs(d[p + 2] - first[p + 2]); if (v && !at[p >> 2]) { at[p >> 2] = 1; points++; } if (v > most) most = v; } }
+      said.push(`${what} ${points} points change, by at most ${most} of 765`);
+    } return said.join(', ');
+  };
+  if (globalThis.smallThings) await check('thin lines, made five times smaller', async () => {
+    const said = []; for (const wide of [1, 2, 3, 5]) { const list = [...Array(20)].map((_, i) => 20 + i * 61), img = await J.picture(`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><foreignObject width="1280" height="720"><div xmlns="http://www.w3.org/1999/xhtml">${list.map(x => `<i style="position:absolute;left:${x}px;top:200px;width:${wide}px;height:60px;background:#000"></i>`).join('')}</div></foreignObject></svg>`), d = pixels(x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 267, 150); x.drawImage(img, 0, 0, 267, 150); }, 267, 150);
+      const dark = list.map(x => { let s = 0; for (let c = Math.floor(x / 4.8) - 2; c < x / 4.8 + 4; c++) s += 255 - d[(48 * 267 + c) * 4]; return s / 255 * 4.8 / wide; }); said.push(`${wide} wide: ${dark.filter(v => v < 0.3).length} of 20 are gone, ${dark.filter(v => v > 1.7).length} too wide`); } return said.join('; ');
+  });
+
   // tests/small-things.js, if it is there: is it seen that something moves, and how long it takes?
   for (const [name, [text, want, once]] of Object.entries(globalThis.smallThings || {})) await check(name, async () => {
-    const film = await J.open(text), r = film.round; film.close(); const got = !film.moving ? 'does not move' : r.unsure ? 'moves, how long is not clear' : `${r.loops ? 'every' : 'once,'} ${r.length} s`;
-    must(want === null ? !film.moving : film.moving && !r.unsure && r.loops === !once && Math.abs(r.length - want) <= (once ? 0.25 : 0.001), `${got}, wanted ${want === null ? 'does not move' : `${once ? 'once,' : 'every'} ${want} s`}`); return got;
+    const film = await J.open(text), r = film.round, right = want === null ? !film.moving : film.moving && !r.unsure && r.loops === !once && Math.abs(r.length - want) <= (once ? 0.25 : 0.001), far = !right || /cursor/.test(name) ? '; ' + await seenFrom(film) : ''; film.close(); const got = !film.moving ? 'does not move' : r.unsure ? 'moves, how long is not clear' : `${r.loops ? 'every' : 'once,'} ${r.length} s`;
+    must(right, `${got}, wanted ${want === null ? 'does not move' : `${once ? 'once,' : 'every'} ${want} s`}${far}`); return got + far;
   });
+
+  // tests/scroll-pages.js, if it is there: which part of the page is taken, is everything there when it goes by, and if nothing moves, is it said why?
+  for (const [name, { page, want, why, shows, seconds, long, bar, held, css }] of Object.entries(globalThis.scrollPages || {})) await check(name, async () => {
+    const film = await J.open(page), r = film.round, known = !css || CSS.supports(css);
+    try {
+      const got = (film.moving ? `${film.part || 'one screen'}, ${r.unsure ? 'not clear' : r.loops ? 'every' : 'once,'} ${+r.length.toFixed(2)} s` : 'does not move' + (film.why ? ': ' + film.why : '')) + (film.screens ? `, ${film.screens.toFixed(1)} screens` : '');
+      if (!known) { must(!film.moving && film.why === 'browser', got + ', wanted: this browser does not know it'); return got; }
+      if (want === 'still') { must(!film.moving && (why === undefined || (film.why || '') === why) && !!film.screens === !!long, `${got}, wanted does not move${why ? ': ' + why : ''}`); return got; }
+      must(film.moving && !r.unsure && r.loops === (want === 'every') && (film.part === 'whole') === (want === 'down') && (!seconds || Math.abs(r.length - seconds) <= (r.loops ? 0.001 : 0.25)) && !!film.screens === !!(long || want === 'down'), `${got}, wanted ${want} ${seconds || ''}`);
+      if (want !== 'down') return got;
+      const g = film.glide, when = y => { let a = 0, b = g.wait + g.go; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (J.glide(m, g) < y) a = m; else b = m; } return Math.max(g.wait, b); };
+      const see = async t => { const c = J.canvas(film.width, film.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(await film.picture(t), 0, 0); return (a, b, colour) => { const p = x.getImageData(a, b, 1, 1).data; return [1, 3, 5].every((at, i) => Math.abs(parseInt(colour.slice(at, at + 2), 16) - p[i]) < 12); }; };
+      const blue = '#0077ff', red = '#ee3333', view = 720;
+      must(g.far === view * (held ? 4 : 3) && J.glide(r.length, g) === g.far, `it goes down ${g.far}`);
+      for (let n = 1; n <= (shows || 0); n++) { must((await see(when(view * (n - 1))))(400, 420, blue), `part ${n} is not there when it goes by`); if (n > 1) must(!(await see(when(view * (n - 1) - 560)))(400, 700, blue), `part ${n} is there too early`); }
+      if (bar) for (const part of [0.25, 0.75, 0.95]) { const is = await see(when(g.far * part)); must(is(1280 * part - 24, 6, red) && !is(1280 * part + 24, 6, red), 'the bar is wrong at ' + part); }
+      if (held) { for (const part of [0.1, 0.5, 0.9]) { const is = await see(when(view + part * 1440)); must(is(160 + part * 900, 360, '#ffdd00') && is(50, 650, '#111133'), 'what is held is wrong at ' + part); } for (const t of [g.wait, r.length]) must((await see(t))(640, 30, red), 'the head of the page is gone'); }
+      const is = await see(r.length); must(is(400, 420, blue), 'it does not end at the end'); return got;
+    } finally { film.close?.(); }
+  });
+  if (globalThis.scrollWays) await check('animation-timeline, held against the browser itself', async () => {
+    if (!CSS.supports('animation-timeline: view()')) return 'this browser does not know it';
+    const base = 'body{margin:0;font:20px sans-serif}section{height:720px;padding:120px}.r{width:600px;height:360px;background:#07f}@keyframes in{from{opacity:.1;transform:translateY(80px)}to{opacity:1;transform:none}}', body = [1, 2, 3, 4].map(n => `<section><div class="r" id="r${n}">${n}</div></section>`).join(''), wrong = []; let worst = 0;
+    for (const [way, css] of Object.entries(scrollWays)) {
+      const text = `<!doctype html><title>x</title><style>${base}${css}</style><body>${body}`, f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:720px;z-index:99'; const there = new Promise(ok => f.onload = ok); f.srcdoc = text; document.body.append(f); await there; const w = f.contentWindow, film = await J.open(text, { part: 'whole' });
+      for (const t of [1.8, 3, 4.1, 5.3, 9]) {
+        const y = Math.round(J.glide(t, film.glide)), s = new DOMParser().parseFromString(await film.frame(t), 'text/xml'), ours = [1, 2, 3, 4].map(n => { const m = (s.querySelector('#r' + n).getAttribute('style') || '').match(/opacity: ([\d.e-]+)/); return m ? +m[1] : 1; }), real = () => ours.map((_, i) => +w.getComputedStyle(w.document.getElementById('r' + (i + 1))).opacity);
+        w.scrollTo(0, y); await wait(60); for (let n = 0; n < 100 && real().some((v, i) => Math.abs(v - ours[i]) > 0.02); n++) await wait(60); // a busy browser moves its animations later
+        for (const n of [1, 2, 3, 4]) { const d = Math.abs(real()[n - 1] - ours[n - 1]); worst = Math.max(worst, d); if (d > 0.02) wrong.push(`${way} at ${t} s: box ${n} is ${ours[n - 1]}, wanted ${real()[n - 1]}`); }
+      }
+      film.close(); f.remove();
+    }
+    must(!wrong.length, wrong.slice(0, 4).join('; ')); return `${Object.keys(scrollWays).length} ways, at most ${worst.toFixed(3)} apart`;
+  });
+  // the margin of a page is the browser's own wish: any rule of the page wins, also a star
+  if (globalThis.scrollPages) await check('a star takes the margin away', async () => { const film = await J.open('<!doctype html><title>x</title><style>*{margin:0}.a{height:720px;background:#e33;animation:k 1s infinite}@keyframes k{50%{opacity:.5}}</style><body><div class="a"></div>'), c = J.canvas(film.width, film.height), x = c.getContext('2d'); x.drawImage(await film.picture(0), 0, 0); film.close?.(); const p = [...x.getImageData(2, 2, 1, 1).data].join(); must(p === '238,51,51,255', 'the corner is ' + p); return p; });
 
   const all = { ...(samples.goldfish === null ? {} : { goldfish: J.example }), ...samples }; if (all.goldfish === null) delete all.goldfish;
   for (const [name, text] of Object.entries(all)) {

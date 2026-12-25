@@ -65,6 +65,8 @@ npx skills add Chenqiaofou/loopjar
 | **SVG** | CSS 动画、SMIL（`<animate>` 那一类）、渐变、滤镜、遮罩、内嵌的字体和图片 |
 | **用 CSS 动的 HTML** | 可以 |
 | **用脚本动的 HTML** | 大多可以：canvas 2D、定时器、`requestAnimationFrame`、Web Animations |
+| **往下滚才动的网页** | 可以：整个网页从上到下滚一遍，停在最后。也可以点一下，只要第一屏 |
+| **要点一下、放上鼠标才动的网页** | 不行，这里没有人点。网页会告诉你，并给你一句话去问 AI |
 | **要用网上的脚本或字体** | 不行，这里从不联网。网页会告诉你，并给你一句话去问 AI：「把东西都放进一个文件」 |
 | **WebGL、Lottie、网页里的视频** | 还不行 |
 
