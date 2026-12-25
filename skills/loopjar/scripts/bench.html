@@ -42,8 +42,8 @@ const bench = {
     } else {
       const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }); if (!v.canPlayType('video/mp4; codecs="avc1.640028"')) return { seen: false };
       const url = URL.createObjectURL(new Blob([made.files.at(-1).bytes], { type: 'video/mp4' })); v.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:18px;opacity:.01'; document.body.append(v); end = () => { v.remove(); URL.revokeObjectURL(url); };
-      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the video cannot be played: ' + v.error?.message)); setTimeout(() => no(new Error('the video did not load')), 90000); J.wake(v); v.src = url; });
-      show = async i => { await new Promise((ok, no) => { v.onseeked = ok; v.currentTime = (i + 0.5) / made.fps; setTimeout(() => no(new Error('no picture at a moment of the video')), 60000); }); if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(250)]); return v; };
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the video cannot be played: ' + J.player(v))); setTimeout(() => no(new Error('the video did not load: ' + J.player(v))), 90000); J.wake(v); v.src = url; });
+      show = async i => { await new Promise((ok, no) => { v.onseeked = ok; const t = v.currentTime = (i + 0.5) / made.fps; setTimeout(() => no(new Error(`no picture at ${t.toFixed(3)} s of the video: ${J.player(v)}`)), 60000); }); if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(250)]); return v; };
     }
     try {
       let worst = 0; const times = [];

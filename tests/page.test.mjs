@@ -1,12 +1,13 @@
 // The page as a person meets it: drop, look, take it along. And what a file from a stranger may not do.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { chrome, HOME, ROOT, SLOW } from '../tools/chrome.mjs';
-import { worker } from '../tools/app.mjs';
+import { edition } from '../tools/app.mjs';
 
 const wait = ms => new Promise(ok => setTimeout(ok, ms)), sample = f => readFileSync(join(ROOT, 'tests', f), 'utf8');
 const until = async (p, what, ms = 60000) => { for (const end = Date.now() + ms * SLOW; Date.now() < end; await wait(40)) if (await p.js(what)) return; throw new Error('never came: ' + what + ' | ' + await p.js(`document.querySelector('main').innerText.slice(0,300)`)); };
@@ -169,8 +170,87 @@ test('a file from a stranger reaches nobody and touches nothing', { timeout: 900
   } finally { server.closeAllConnections?.(); server.close(); }
 });
 
+test('a player that goes to another moment is not taken for one that is stuck', { timeout: 60000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME, { lang: 'en-US' }); await p.js(`document.getElementById('example').click()`); await until(p, settled); await p.js(`document.querySelector('[data-place=post]').click()`); await until(p, `!!Loopjar.app.result`);
+  const lost = await p.js(`(async()=>{const v=document.createElement('video');v.muted=true;v.src=URL.createObjectURL(Loopjar.app.result.files[0]);await new Promise(ok=>{v.onloadeddata=ok});let loads=0;const load=v.load;v.load=()=>{loads++;load.call(v)};
+    for(let i=0;i<12;i++){const there=new Promise(ok=>{v.onseeked=ok;setTimeout(ok,2000)});v.currentTime=0.3+(i*0.37)%(v.duration-0.5);Loopjar.wake(v,i%4);await there}return [loads,Loopjar.player(v)]})()`); assert.equal(lost[0], 0); assert.match(lost[1], /^at \d+\.\d{3} of \d+(\.\d+)? s, ready 4, network 1, not jumping, paused, error none, has 0\.00-\d+\.\d\d$/);
+}));
+
+// Somebody has loopjar already, and a new version is uploaded. It comes by itself, but never in the middle of something.
+const FILE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+// a version of the page that says its name; more: other files in it
+const version = (name, more = {}) => { const read = f => more[f] !== undefined ? Buffer.from(more[f]) : f === 'src/words.js' ? Buffer.from(sample('../src/words.js') + `;Loopjar.edition='${name}';`) : readFileSync(join(ROOT, f)), e = edition(read); return f => f === 'index.html' ? e.index : f === 'sw.js' ? e.worker : read(f); };
+// what people got before 0.1.5: no version behind the files, and the new one waits until the page is closed
+const early = name => { const now = version(name), files = ['index.html', 'style.css', ...[...now('index.html').matchAll(/<script src="([^"?]+)/g)].map(m => m[1])]; return f => f === 'index.html' ? now(f).replace(/\?v=\w+"/g, '"') : f === 'sw.js' ? `const NOW='loopjar-${name}',FILES=${JSON.stringify(files)};
+self.addEventListener('install',e=>e.waitUntil(caches.open(NOW).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(all=>Promise.all(all.filter(k=>k.startsWith('loopjar-')&&k!==NOW).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url),home=new URL('./',self.registration.scope);if(e.request.method!=='GET'||u.origin!==home.origin)return;const want=u.pathname===home.pathname?new URL('index.html',home).href:u.origin+u.pathname;if(FILES.some(f=>new URL(f,home).href===want))e.respondWith(caches.open(NOW).then(c=>c.match(want)).then(kept=>kept||fetch(e.request)))});` : f === 'src/app.js' ? now(f) + `;navigator.serviceWorker.register('sw.js');` : now(f); };
+async function visitor(first, use) {
+  let now = first; const server = createServer((q, r) => { const f = new URL(q.url, 'http://x').pathname.replace(/^\/loopjar\//, '') || 'index.html'; r.setHeader('Content-Type', FILE[extname(f)] || 'x/y'); try { r.end(now(f)); } catch { r.statusCode = 404; r.end(); } });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const home = `http://127.0.0.1:${server.address().port}/loopjar/`, off = async () => { server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); };
+  try {
+    await chrome(async open => {
+      const page = async (before = '') => { const p = await open(home, { lang: 'en-US', before: `if(top===self){sessionStorage.loads=+(sessionStorage.loads||0)+1;${before}}` }); await until(p, `navigator.serviceWorker.controller?.state==='activated'`); return p; };
+      const is = p => p.js(`globalThis.Loopjar?.edition+' '+sessionStorage.loads`), soon = async (p, what, why, ms = 20000) => { for (const end = Date.now() + ms * SLOW; Date.now() < end; await wait(40)) if (await p.js(what).catch(() => false)) return; throw new Error('never came: ' + why); }; // a question to a page that is just changing over gets no answer
+      const turns = (p, name) => soon(p, `globalThis.Loopjar?.edition==='${name}'&&!!Loopjar.app`, 'version ' + name);
+      // the new one is uploaded, the browser fetches it, and it is in charge. Do not ask the old one all the time: as long as it is busy, it is not replaced
+      const upload = async (p, next, ms) => { now = next; const was = await p.js(`globalThis.changed=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{changed=true});navigator.serviceWorker.getRegistration().then(r=>{r.update().catch(()=>{});return Loopjar.edition})`); await soon(p, `globalThis.changed||(!!globalThis.Loopjar&&Loopjar.edition!=='${was}')`, 'the new version', ms); };
+      await use({ page, is, upload, off, turns });
+    });
+  } finally { await off(); }
+}
+test('a new version comes by itself', { timeout: 120000 * SLOW, concurrency: true }, async t => {
+  t.test('to an empty page, once, and also without the internet', () => visitor(version('one'), async ({ page, is, upload, off, turns }) => {
+    const p = await page(); assert.equal(await is(p), 'one 1', 'the first visit loads once'); const kept = `caches.keys().then(k=>k.length)`;
+    await upload(p, version('two')); await turns(p, 'two'); await wait(1500); assert.equal(await is(p), 'two 2'); await until(p, `${kept}.then(n=>n===1)`, 5000); // the old files are gone
+    await off(); await p.send('Page.reload'); await wait(300); await turns(p, 'two'); assert.equal(await is(p), 'two 3'); assert.deepEqual(quiet(p), []);
+  }));
+  t.test('at the next refresh to those who have a version before 0.1.5, and it leaves their work alone', () => visitor(early('early'), async ({ page, is, upload, turns }) => {
+    const p = await page(); await p.js(`document.getElementById('example').click()`); await until(p, settled); await upload(p, version('two')); await wait(800); assert.equal(await is(p), 'early 1'); assert.ok(await p.js(`!!Loopjar.app.film`));
+    await p.js(`document.querySelector('[data-place=chat]').click()`); await until(p, `!!Loopjar.app.result`); await p.send('Page.reload'); await wait(300); await turns(p, 'two'); await wait(1000); assert.equal(await is(p), 'two 2');
+  }));
+  t.test('not while a file is made, not while it is looked at: when the page is empty again', () => visitor(version('one'), async ({ page, is, upload, turns }) => {
+    const p = await page(); await drop(p, 'spinner.svg', sample('samples/css-spinner.svg')); await until(p, settled);
+    await p.js(`{const take=Loopjar.take,go=new Promise(ok=>{globalThis.finish=ok});Loopjar.take=async(...a)=>{const r=await take(...a);await go;return r}}document.querySelector('[data-place=post]').click()`); // as long as it takes
+    await upload(p, version('two')); await wait(1000); assert.equal(await is(p), 'one 1'); assert.ok(await p.js(`Loopjar.app.busy`)); await p.js(`finish()`);
+    await until(p, `!!Loopjar.app.result`); await wait(1000); assert.equal(await is(p), 'one 1'); assert.ok(await p.js(`Loopjar.app.result.files[0].size>1000&&!document.getElementById('done').hidden`));
+    await p.js(`document.getElementById('another').click()`); await turns(p, 'two'); await wait(800); assert.equal(await is(p), 'two 2'); assert.deepEqual(quiet(p), []);
+  }));
+  t.test('not into code that is pasted, a file that is being chosen or read, or a message that is being read', () => visitor(version('one'), async ({ page, is, upload, turns }) => {
+    const pages = await Promise.all([0, 1, 2, 3, 4].map(() => page())), [code, dialog, read, words, empty] = pages;
+    await code.js(`document.getElementById('paste').click();document.getElementById('code-text').value='<svg>my work'`);
+    await dialog.js(`HTMLInputElement.prototype.click=()=>{};document.getElementById('choose').click()`); // the window of the system is open
+    await read.js(`{const f=new File(['x'],'slow.svg');f.arrayBuffer=()=>new Promise(ok=>{globalThis.arrive=ok});const d=new Event('drop',{bubbles:true,cancelable:true});d.dataTransfer={files:[f]};document.body.dispatchEvent(d)}0`);
+    await drop(words, 'a.txt', 'hello'); await until(words, `!document.getElementById('trouble').hidden`);
+    await upload(empty, version('two')); await turns(empty, 'two'); await wait(1500);
+    for (const p of pages.slice(0, 4)) assert.equal(await is(p), 'one 1'); assert.equal(await code.js(`document.getElementById('code-text').value`), '<svg>my work');
+    // and the way on from each of them
+    await code.js(`document.getElementById('code-cancel').click()`); await dialog.js(`document.getElementById('file').dispatchEvent(new Event('cancel'))`); await read.js(t => { globalThis.arrive(new TextEncoder().encode(t).buffer); }, sample('samples/css-spinner.svg')); await until(read, settled); await wait(500); assert.equal(await is(read), 'one 1'); assert.ok(await read.js(`!!Loopjar.app.film`)); await read.js(`document.getElementById('another').click()`);
+    for (const p of [code, dialog, read]) { await turns(p, 'two'); await wait(300); assert.equal(await is(p), 'two 2'); }
+  }));
+  // Installed, and opened with a double click on a file. The browser hands the file over again when the page is loaded again.
+  t.test('to the app as well, and the file it was opened with does not come back', () => visitor(version('one'), async ({ page, is, upload, turns }) => {
+    const p = await page(`Object.defineProperty(navigator,'standalone',{value:true});Object.defineProperty(window,'launchQueue',{value:{setConsumer(f){window.launch=name=>f({files:[{name,getFile:async()=>new File([${JSON.stringify(sample('samples/css-spinner.svg'))}],name)}]});setTimeout(launch,300,'spin.svg')}}})`);
+    await until(p, settled); assert.equal(await p.js(`document.getElementById('file-name').textContent`), 'spin'); await upload(p, version('two')); await wait(1000); assert.equal(await is(p), 'one 1'); assert.ok(await p.js(`!!Loopjar.app.film`));
+    await p.js(`document.getElementById('another').click()`); await turns(p, 'two'); await wait(2500); assert.equal(await is(p), 'two 2'); assert.ok(await p.js(`!document.getElementById('start').hidden`)); await p.js(`launch('spin.svg')`); await until(p, settled); assert.equal(await p.js(`document.getElementById('file-name').textContent`), 'spin');
+  }));
+  t.test('never half of it: not from a server that is still being filled, not into a page that is loading', () => visitor(version('one'), async ({ page, is, upload, turns }) => {
+    const p = await page(), one = version('one'), two = version('two'), half = f => (f === 'src/words.js' ? one : two)(f), other = await page();
+    await other.js(`document.getElementById('paste').click()`); await assert.rejects(upload(p, half, 3000 / SLOW), /never came/); assert.equal(await is(p), 'one 1'); await p.send('Page.reload'); await wait(1500); assert.equal(await is(p), 'one 2');
+    await upload(p, two); await turns(p, 'two'); assert.equal(await is(other), 'one 1');
+    // a page of the old version that is still loading asks for its next file: it gets the old one
+    const ask = v => other.js(`new Promise(ok=>{Loopjar.edition='';const s=document.createElement('script');s.src='src/words.js${v}';s.onload=()=>ok(Loopjar.edition);s.onerror=()=>ok('error');document.head.append(s)})`), v = e => '?v=' + e('index.html').match(/app\.js\?v=(\w+)/)[1];
+    assert.deepEqual([await ask(v(one)), await ask(v(two)), await ask('')], ['one', 'two', 'one']);
+  }));
+  t.test('no page goes round and round, whatever the server says', () => visitor(version('one'), async ({ page, is, upload, turns }) => {
+    // sw.js and index.html do not belong together: somebody forgot half of the upload for good
+    const p = await page(), two = version('two'), wrong = two('index.html').replace(/\?v=\w+"/g, '?v=000000000000"'), sum = createHash('sha256').update(wrong).digest('base64'), odd = f => f === 'index.html' ? wrong : f === 'sw.js' ? two(f).replace(/("index\.html": ")[^"]+/, '$1sha256-' + sum) : two(f);
+    await upload(p, odd); await wait(3000); const loads = +(await is(p)).split(' ')[1]; assert.ok(loads <= 3, 'loaded ' + loads + ' times'); await wait(1500); assert.equal(+(await is(p)).split(' ')[1], loads);
+  }));
+});
+
 test('as an app: it can be installed, and then it needs no internet', { timeout: 60000 * SLOW }, async () => {
-  assert.equal(readFileSync(join(ROOT, 'sw.js'), 'utf8').replaceAll('\r\n', '\n'), worker(), 'run: node tools/app.mjs');
+  for (const [f, is] of [['sw.js', edition().worker], ['index.html', edition().index]]) assert.equal(readFileSync(join(ROOT, f), 'utf8').replaceAll('\r\n', '\n'), is, 'run: node tools/app.mjs');
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }; let asked = 0;
   const server = createServer((q, r) => { asked++; const path = new URL(q.url, 'http://x').pathname.replace(/^\/loopjar\//, '/'), f = resolve(ROOT, '.' + (path === '/' ? '/index.html' : path)); if (!f.startsWith(ROOT) || !existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('Content-Type', types[extname(f)] || 'application/octet-stream'); r.end(readFileSync(f)); });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const home = `http://127.0.0.1:${server.address().port}/loopjar/`;

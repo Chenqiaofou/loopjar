@@ -35,7 +35,7 @@ npx skills add Chenqiaofou/loopjar
 
 - **Open [the page](https://chenqiaofou.github.io/loopjar/).** Drop the file, or paste the code your AI just wrote, and click where it goes. No file at hand? There is a goldfish to try.
 - **Tell your AI.** *"Put this animation into my talk, after slide 3. I also want it for TikTok."* It finds out the rest by itself.
-- **Install it.** Click **Install** on the page (Chrome, Edge), or add it to the Dock or the Home Screen (Safari). Then it opens like any app, also without the internet.
+- **Install it.** Click **Install** on the page (Chrome, Edge), or add it to the Dock or the Home Screen (Safari). Then it opens like any app, also without the internet. New versions come by themselves.
 
 You set nothing. It finds out how long one round is and cuts exactly there, so the end meets the beginning. Every picture is calculated, not filmed off the screen, so a slow computer drops nothing. A see-through animation gets a background it can be seen on.
 

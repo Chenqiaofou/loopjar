@@ -73,8 +73,12 @@
   const PATCHES = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff', '#808080', '#202020'];
   const patches = (ctx, w, h) => PATCHES.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(w * (i % 4) / 4, h * (i >> 2) / 2, w / 4 + 1, h / 2 + 1); });
 
+  // What a player is doing, for whoever has to find out why nothing comes.
+  J.player = v => `at ${v.currentTime.toFixed(3)} of ${v.duration} s, ready ${v.readyState}, network ${v.networkState}, ${v.seeking ? 'jumping' : 'not jumping'}, ${v.paused ? 'paused' : 'playing'}, error ${v.error ? v.error.code + ' ' + v.error.message : 'none'}, has ${[...Array(v.buffered.length)].map((_, i) => v.buffered.start(i).toFixed(2) + '-' + v.buffered.end(i).toFixed(2)).join(' ') || 'nothing'}`;
+
   // Now and then the player of Safari reads the head of a good film and then stops: no picture, no error. Told to load it once more, it plays.
-  J.wake = function (v, ms = 2000) { let left = 3; const t = setInterval(() => { if (v.readyState > 1 || v.error || !left--) clearInterval(t); else if (v.readyState === 1 && v.networkState === 1) { v.load(); if (v.autoplay) v.play().catch(() => {}); } }, ms); };
+  // One that is just jumping to another moment is as quiet, but not stuck: loading it again would send it back to the beginning.
+  J.wake = function (v, ms = 2000) { let left = 3; const t = setInterval(() => { if (v.readyState > 1 || v.error || !left--) clearInterval(t); else if (v.readyState === 1 && v.networkState === 1 && !v.seeking) { v.load(); if (v.autoplay) v.play().catch(() => {}); } }, ms); };
 
   // How far the colours are off when this browser plays the patches, 0…255. NaN: it cannot be seen here.
   J.offBy = async function (mp4) {

@@ -4,7 +4,7 @@ description: Turn an animation (an animated SVG, or an HTML page with CSS, canva
 license: MIT
 compatibility: Python 3.9 or newer, standard library only. Chrome, Chromium or Edge to draw the pictures.
 metadata:
-  version: "0.1.4"
+  version: "0.1.5"
 ---
 
 # loopjar

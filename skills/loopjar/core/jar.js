@@ -103,7 +103,7 @@
       const some = [], few = Math.min(n, 20); for (let i = 0; i < few; i++) { some.push(await shot(Math.floor(i * n / few))); onStep?.(i * 0.1 * n / few, n); await J.breathe(); }
       const gif = new J.Gif(w, h, J.palette(some)); let tooBig = false;
       for (let i = 0; i < n; i++) {
-        gif.add(await shot(i), !loops && i === n - 1 ? 200 : wait); onStep?.(n * 0.1 + (i + 1) * 0.9, n, c); if (i % 2) await J.breathe();
+        gif.add(await shot(i), !loops && i === n - 1 ? 200 : wait); onStep?.(n + (i + 1) * 9, n * 10, c); if (i % 2) await J.breathe();
         const share = (i + 1) / n; if (attempt < 9 && (share > 0.25 && gif.size / share > limit * 1.25 || gif.size > limit * 0.99)) { tooBig = gif.size / share / limit; break; }
       }
       if (!tooBig) return { gif: gif.end(), width: w, height: h, frames: n, wait: wait / 100, seconds: length };

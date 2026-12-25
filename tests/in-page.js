@@ -21,14 +21,14 @@ globalThis.checkLoopjar = async function (samples = {}) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
     v.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:18px;opacity:.01'; document.body.append(v);
     try {
-      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the browser cannot play it: ' + v.error?.message)); setTimeout(() => no(new Error('the video did not load')), 60000); J.wake?.(v); v.src = url; });
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the browser cannot play it: ' + J.player(v))); setTimeout(() => no(new Error('the video did not load: ' + J.player(v))), 60000); J.wake?.(v); v.src = url; });
       must(v.videoWidth === made.width && v.videoHeight === made.height, `size ${v.videoWidth}×${v.videoHeight}, wanted ${made.width}×${made.height}`);
       must(Math.abs(v.duration - made.seconds) < 0.06, `lasts ${v.duration}, wanted ${made.seconds}`);
       const w = 320, h = Math.round(320 * made.height / made.width), m = J.moments(film, made.fps, made.where === 'slide' ? 0.5 : 1.5); let worst = 0;
       const box = Math.abs(made.width / made.height - film.width / film.height) > 0.01;
       for (const part of [0, 0.31, 0.62, 0.97]) {
         const i = Math.min(m.count - 1, Math.floor(m.count * part)), round = made.rounds - 1; // the last repetition, which must be as good as the first
-        await new Promise((ok, no) => { v.onseeked = ok; v.currentTime = (round * m.count + i + 0.5) / made.fps; setTimeout(() => no(new Error('could not go to a moment in the video')), 60000); });
+        await new Promise((ok, no) => { v.onseeked = ok; const t = v.currentTime = (round * m.count + i + 0.5) / made.fps; setTimeout(() => no(new Error(`could not go to ${t.toFixed(3)} s in the video: ${J.player(v)}`)), 60000); });
         if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(300)]);
         const img = await film.picture(m.at(i)), a = pixels(x => J.compose(x, w, h, img, film, look, box), w, h);
         let d = apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h)); for (let n = 0; n < 4 && d > 5; n++) { await wait(120); d = Math.min(d, apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h))); }
@@ -99,13 +99,16 @@ globalThis.checkLoopjar = async function (samples = {}) {
   // the margin of a page is the browser's own wish: any rule of the page wins, also a star
   if (globalThis.scrollPages) await check('a star takes the margin away', async () => { const film = await J.open('<!doctype html><title>x</title><style>*{margin:0}.a{height:720px;background:#e33;animation:k 1s infinite}@keyframes k{50%{opacity:.5}}</style><body><div class="a"></div>'), c = J.canvas(film.width, film.height), x = c.getContext('2d'); x.drawImage(await film.picture(0), 0, 0); film.close?.(); const p = [...x.getImageData(2, 2, 1, 1).data].join(); must(p === '238,51,51,255', 'the corner is ' + p); return p; });
 
+  // the bar of a GIF ends at the end, not a hair beside it, however many pictures there are (n * 0.1 + n * 0.9 is not always n)
+  if (globalThis.scrollPages) await check('the bar ends at the end', async () => { const c = J.canvas(16, 16), wrong = []; for (const n of [7, 13, 21, 31, 99, 208]) { let last; await J.take({ width: 16, height: 16, round: { from: 0, length: n / 25, loops: true }, picture: async () => c }, { ground: null, seeThrough: false }, 'chat', { onStep: f => { last = f; } }); if (last !== 1) wrong.push(n + ': ' + last); } must(!wrong.length, wrong.join('; ')); return '6 lengths'; });
+
   const all = { ...(samples.goldfish === null ? {} : { goldfish: J.example }), ...samples }; if (all.goldfish === null) delete all.goldfish;
   for (const [name, text] of Object.entries(all)) {
     let film, look; await check(name + ': opens', async () => { film = await J.open(text); look = await looks(film); must(!look.empty, 'nothing to see'); must(look.moves, 'nothing moves'); return `${film.width}×${film.height}, ${film.round.length.toFixed(2)} s`; });
     if (!look) continue;
     for (const own of name === 'goldfish' ? [false, true] : [false]) for (const where of own ? ['post'] : ['slide', 'tall', 'post', 'chat']) await check(`${name}: ${where}${own ? ', without the browser’s encoder' : ''}`, async () => {
       const steps = []; const r = await J.take(film, look, where, { name, own, onStep: (i, n) => steps.push(i / n) }); r.where = where;
-      must(steps.length > 1 && steps.at(-1) === 1 && steps.every((s, i) => !i || s >= steps[i - 1] - 1e-9), 'progress goes forward to the end');
+      must(steps.length > 1 && steps.at(-1) === 1 && steps.every((s, i) => !i || s >= steps[i - 1] - 1e-9), 'progress goes forward to the end, not ' + steps.slice(-3).join(' '));
       if (where === 'chat') {
         const f = r.files[0]; must(f.bytes.length <= 5e6, 'too big to send: ' + f.bytes.length); const img = new Image(); img.src = URL.createObjectURL(new Blob([f.bytes], { type: 'image/gif' })); await img.decode(); must(img.naturalWidth === r.width && img.naturalHeight === r.height, 'size of the GIF');
         const w = 200, h = Math.round(200 * r.height / r.width), still = await film.picture(film.round.from); const d = apart(pixels(x => J.compose(x, w, h, still, film, look), w, h), pixels(x => x.drawImage(img, 0, 0, w, h), w, h)); must(d < 9, 'first picture of the GIF differs by ' + d.toFixed(1)); return `${(f.bytes.length / 1e3).toFixed(0)} KB, ${r.frames} pictures`;

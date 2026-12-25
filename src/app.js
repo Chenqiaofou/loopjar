@@ -9,6 +9,7 @@
 
   let file = null;    // { text, name }: what was dropped
   let film = null, look = null, dark = false, ground = null, seconds = null, part = null, turn = 0, work = null, result = null, troubled = null, replay = 0;
+  let choosing = false, reading = 0, asking = false, newer = null; // see renew()
 
   // ---- words
   function speak() {
@@ -34,15 +35,17 @@
     return text;
   }
   const plainName = n => (n || '').replace(/\.(svgz?|html?|xml|txt)$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'animation';
-  async function openFile(blob) { try { const text = await textOf(blob); await open({ text, name: plainName(blob.name) }); } catch (e) { fail(e); } }
+  async function openFile(blob) { reading++; try { blob = await blob; const text = await textOf(blob); await open({ text, name: plainName(blob.name) }); } catch (e) { fail(e); } finally { reading--; renew(); } }
   const titleIn = t => plainName((t.match(/<title[^>]*>([^<]{1,60})<\/title>/i) || [])[1]?.trim());
 
-  $('choose').onclick = e => { e.stopPropagation(); $('file').click(); };
-  $('drop').onclick = e => { if (!e.target.closest('button')) $('file').click(); };
-  $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) openFile(f); };
+  const choose = () => { choosing = true; $('file').click(); };
+  $('choose').onclick = e => { e.stopPropagation(); choose(); };
+  $('drop').onclick = e => { if (!e.target.closest('button')) choose(); };
+  $('file').oncancel = () => { choosing = false; renew(); };
+  $('file').onchange = () => { choosing = false; const f = $('file').files[0]; $('file').value = ''; if (f) openFile(f); };
   $('paste').onclick = e => { e.stopPropagation(); $('drop').hidden = true; $('trouble').hidden = true; $('code').hidden = false; $('code-text').value = ''; $('code-text').focus(); };
   const unpaste = () => { $('code').hidden = true; $('drop').hidden = false; };
-  $('code-cancel').onclick = () => { unpaste(); $('paste').focus(); };
+  $('code-cancel').onclick = () => { unpaste(); $('paste').focus(); renew(); };
   $('code').onsubmit = e => { e.preventDefault(); const t = $('code-text').value; if (!/\S/.test(t)) return $('code-text').focus(); unpaste(); if (/^\s*(https?:|file:|www\.)\S+\s*$/i.test(t)) return fail(new J.Trouble('link')); open({ text: t, name: titleIn(t) }); };
   $('example').onclick = () => open({ text: J.example, name: w.name });
   $('example').querySelector('.thumb').append(el('img', { alt: '', src: 'data:image/svg+xml,' + encodeURIComponent(J.example) }));
@@ -50,7 +53,7 @@
   let over = 0; const inside = on => { document.body.classList.toggle('over', on); $('drop-text').textContent = on ? w.dropNow : w.drop; };
   addEventListener('dragenter', e => { e.preventDefault(); over++; inside(true); });
   addEventListener('dragover', e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
-  addEventListener('dragleave', () => { if (--over <= 0) { over = 0; inside(false); } });
+  addEventListener('dragleave', () => { if (--over <= 0) { over = 0; inside(false); renew(); } });
   addEventListener('drop', e => {
     e.preventDefault(); over = 0; inside(false); const d = e.dataTransfer; if (!d) return;
     const list = [...d.files], f = list.find(x => /\.(svgz?|html?)$/i.test(x.name)) || list[0];
@@ -76,7 +79,7 @@
       film = fresh; look = l; work = null; $('busy').hidden = true; preview(); about(); places(true); say($('how-long').textContent);
     } catch (e) { fresh?.close?.(); if (mine === turn && !(e instanceof J.Stopped)) fail(e); }
   }
-  $('another').onclick = () => { quiet(); turn++; film?.close?.(); film = null; file = null; $('show').replaceChildren(); at('start'); $('trouble').hidden = true; troubled = null; $('choose').focus({ preventScroll: true }); };
+  $('another').onclick = () => { quiet(); turn++; film?.close?.(); film = null; file = null; $('show').replaceChildren(); at('start'); $('trouble').hidden = true; troubled = null; $('choose').focus({ preventScroll: true }); renew(); };
 
   function fail(e) {
     if (!(e instanceof J.Trouble)) console.error(e);
@@ -177,14 +180,28 @@
   }
 
   // ---- as an app: works without the internet, and opens files with a double click where the system allows it
-  if (/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // A new version is fetched by sw.js. This page changes over to it by itself, but only from the empty start, where there is nothing to lose, and only once for each version.
+  const mine = new URL(document.currentScript.src).searchParams.get('v'), session = { get: k => { try { return sessionStorage.getItem('loopjar-' + k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem('loopjar-' + k, v); return true; } catch { return false; } } };
+  const free = () => !$('start').hidden && $('code').hidden && $('trouble').hidden && $('how').hidden && !choosing && !reading && !asking && over < 1;
+  function renew() { if (newer && free() && session.get('renewed') !== newer && session.set('renewed', newer)) { session.set('launched', launched); location.reload(); } }
+  if (mine && /^https?:$/.test(location.protocol) && 'serviceWorker' in navigator) {
+    const sw = navigator.serviceWorker, which = () => sw.controller?.postMessage({ loopjar: 'which', mine }), known = !!sw.controller;
+    sw.addEventListener('message', e => { const v = e.data?.loopjar; if (typeof v !== 'string') return; newer = v === mine ? null : v; renew(); }); sw.startMessages?.();
+    sw.addEventListener('controllerchange', which); addEventListener('pageshow', e => { if (e.persisted) which(); }); which();
+    sw.register('sw.js').then(r => {
+      let last = Date.now(); const look = () => { last = Date.now(); r.update().catch(() => {}); }; if (known) look();
+      addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 36e5) look(); }); // an app can stay open for days
+    }).catch(() => {});
+  }
   const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, safari = /^((?!chrome|chromium|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
   let offer = null; const ios = /iphone|ipad/i.test(navigator.userAgent) || (safari && navigator.maxTouchPoints > 1);
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; $('install').hidden = false; });
   addEventListener('appinstalled', () => { offer = null; $('install').hidden = true; });
   if (safari && !installed && location.protocol === 'https:') $('install').hidden = false;
-  $('install').onclick = async () => { if (!offer) { const h = $('how'); h.textContent = ios ? w.installPhone : w.installMac; h.hidden = !h.hidden; return; } const o = offer; offer = null; $('install').hidden = true; o.prompt(); };
-  globalThis.launchQueue?.setConsumer(async l => { if (l.files?.length) openFile(await l.files[0].getFile()); });
+  $('install').onclick = async () => { if (!offer) { const h = $('how'); h.textContent = ios ? w.installPhone : w.installMac; h.hidden = !h.hidden; renew(); return; } const o = offer; offer = null; $('install').hidden = true; asking = true; try { o.prompt(); await o.userChoice; } catch { /* not now */ } asking = false; renew(); };
+  // Opened with a file: that comes a moment after the page. And it comes once more after a change of version, although the user is done with it.
+  let launched = '', before = session.get('launched'); session.set('launched', '');
+  if (globalThis.launchQueue) { asking = installed; setTimeout(() => { asking = false; before = ''; renew(); }, 1500); launchQueue.setConsumer(l => { const f = l.files?.[0]; if (!f || f.name === before) return; launched = f.name; openFile(f.getFile()); }); }
 
   speak(); J.app = { open, get film() { return film; }, get look() { return look; }, get result() { return result; }, get busy() { return !!work; } };
 })(globalThis.Loopjar ||= {});
