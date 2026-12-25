@@ -30,7 +30,7 @@ test('small things that move, and what stands still', { timeout: 120000 * LONG }
 // Seen in Firefox: a cursor one or two points wide was not there at all when the page was looked at from further away.
 test('a thin cursor is seen, also where thin things are left out', { timeout: 60000 * LONG }, () => chrome(async open => {
   const p = await open(HOME); await p.js(readFileSync(join(ROOT, 'tests/small-things.js'), 'utf8') + inPage + ';leaveOutThinThings();smallThings=Object.fromEntries(Object.entries(smallThings).filter(([n])=>/cursor|script that only counts/.test(n)));0'); const results = await p.js(`checkLoopjar({ goldfish: null })`);
-  assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.equal(results.length, 6);
+  assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.equal(results.length, 8);
 }));
 
 // Down the whole page when it moves as it is scrolled, the first screen when it does not, and a reason when nothing moves at all.

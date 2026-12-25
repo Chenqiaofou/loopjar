@@ -15,6 +15,8 @@ globalThis.checkLoopjar = async function (samples = {}) {
   const pixels = (draw, w, h) => { const c = J.canvas(w, h), x = c.getContext('2d', { willReadFrequently: true }); draw(x); return x.getImageData(0, 0, w, h).data; };
   const apart = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return s / (a.length / 4 * 3); };
 
+  const far = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 240) n++; return n / (a.length / 4); }; // the share of it that is clearly another colour
+
   // plays the finished video in this browser and holds it against the pictures it was made from
   async function watch(film, look, made, bytes) {
     const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }); if (!v.canPlayType('video/mp4; codecs="avc1.640028"')) return NaN; // no H.264 player here: some Linux machines
@@ -24,17 +26,17 @@ globalThis.checkLoopjar = async function (samples = {}) {
       await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('the browser cannot play it: ' + J.player(v))); setTimeout(() => no(new Error('the video did not load: ' + J.player(v))), 60000); J.wake?.(v); v.src = url; });
       must(v.videoWidth === made.width && v.videoHeight === made.height, `size ${v.videoWidth}×${v.videoHeight}, wanted ${made.width}×${made.height}`);
       must(Math.abs(v.duration - made.seconds) < 0.06, `lasts ${v.duration}, wanted ${made.seconds}`);
-      const w = 320, h = Math.round(320 * made.height / made.width), m = J.moments(film, made.fps, made.where === 'slide' ? 0.5 : 1.5); let worst = 0;
+      const w = 320, h = Math.round(320 * made.height / made.width), m = J.moments(film, made.fps, made.where === 'slide' ? 0.5 : 1.5); let worst = 0, first = null, moves = 0, wrong = 0;
       const box = Math.abs(made.width / made.height - film.width / film.height) > 0.01;
       for (const part of [0, 0.31, 0.62, 0.97]) {
         const i = Math.min(m.count - 1, Math.floor(m.count * part)), round = made.rounds - 1; // the last repetition, which must be as good as the first
         await new Promise((ok, no) => { v.onseeked = ok; const t = v.currentTime = (round * m.count + i + 0.5) / made.fps; setTimeout(() => no(new Error(`could not go to ${t.toFixed(3)} s in the video: ${J.player(v)}`)), 60000); });
         if (v.requestVideoFrameCallback) await Promise.race([new Promise(ok => v.requestVideoFrameCallback(ok)), wait(300)]);
         const img = await film.picture(m.at(i)), a = pixels(x => J.compose(x, w, h, img, film, look, box), w, h);
-        let d = apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h)); for (let n = 0; n < 40 && d > 5; n++) { await wait(120); d = Math.min(d, apart(a, pixels(x => x.drawImage(v, 0, 0, w, h), w, h))); }
-        worst = Math.max(worst, d);
+        let shown = pixels(x => x.drawImage(v, 0, 0, w, h), w, h), d = apart(a, shown); for (let n = 0; n < 40 && (d > 5 || far(a, shown) > 0.004); n++) { await wait(120); shown = pixels(x => x.drawImage(v, 0, 0, w, h), w, h); d = apart(a, shown); }
+        worst = Math.max(worst, d); wrong = Math.max(wrong, far(a, shown)); if (first) moves = Math.max(moves, far(first, shown)); first ||= shown; if (worst >= 5 || wrong > 0.004) break; // it is wrong: no need to wait for the others
       }
-      must(worst < 5, `the video differs from the animation by ${worst.toFixed(1)} of 255`); return worst;
+      must(worst < 5 && wrong <= 0.004, `the video differs from the animation by ${worst.toFixed(1)} of 255, ${(wrong * 100).toFixed(2)} % of it clearly`); must(moves > 0.0002, 'nothing moves in the video'); return worst;
     } finally { v.remove(); URL.revokeObjectURL(url); }
   }
   // what is inside a .zip that is not compressed
@@ -56,6 +58,22 @@ globalThis.checkLoopjar = async function (samples = {}) {
     const said = []; for (const wide of [1, 2, 3, 5]) { const list = [...Array(20)].map((_, i) => 20 + i * 61), img = await J.picture(`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><foreignObject width="1280" height="720"><div xmlns="http://www.w3.org/1999/xhtml">${list.map(x => `<i style="position:absolute;left:${x}px;top:200px;width:${wide}px;height:60px;background:#000"></i>`).join('')}</div></foreignObject></svg>`), d = pixels(x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 267, 150); x.drawImage(img, 0, 0, 267, 150); }, 267, 150);
       const dark = list.map(x => { let s = 0; for (let c = Math.floor(x / 4.8) - 2; c < x / 4.8 + 4; c++) s += 255 - d[(48 * 267 + c) * 4]; return s / 255 * 4.8 / wide; }); said.push(`${wide} wide: ${dark.filter(v => v < 0.3).length} of 20 are gone, ${dark.filter(v => v > 1.7).length} too wide`); } return said.join('; ');
   });
+
+  // Photos and drawings inside a page have to be there in the first picture that is painted, whole or cut. Every photo here is one that the browser has never seen.
+  // An old Safari does not wait for an <img> either, whatever it is told: that is played by taking the word away.
+  const asOld = async run => { const own = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(HTMLImageElement.prototype, 'src', { ...own, set(v) { own.set.call(this, String(v).replace(/%20decoding%3D%22sync%22/g, '')); } }); try { return await run(); } finally { Object.defineProperty(HTMLImageElement.prototype, 'src', own); } };
+  if (globalThis.smallThings) for (const old of [false, true]) await check('photos inside a page' + (old ? ', as in an old Safari' : ''), () => (old ? asOld : f => f())(async () => {
+    const photo = () => { const c = J.canvas(1280, 720), x = c.getContext('2d'); x.fillStyle = '#07f'; x.fillRect(0, 0, 1280, 720); for (let i = 0; i < 300; i++) { x.fillStyle = `hsl(${Math.random() * 360} 80% 50%)`; x.fillRect(Math.random() * 1280, Math.random() * 720, 9, 9); } x.fillStyle = '#f00'; x.fillRect(440, 160, 400, 400); return c.toDataURL(); };
+    const page = (css, body, script) => `<!doctype html><title>x</title><style>body{margin:0}.p{display:block;width:1280px;height:720px}.b{position:absolute;left:20px;top:20px;width:60px;height:60px;background:#111;animation:k 2s infinite}@keyframes k{50%{transform:translateX(300px)}}${css}</style>${body}<i class="b"></i>${script ? `<script>${script}</scr` + 'ipt>' : ''}`;
+    const draws = `const c=document.querySelector('canvas'),x=c.getContext('2d');requestAnimationFrame(function f(t){x.fillStyle='hsl('+t/9+' 90% 50%)';x.fillRect(0,0,1280,720);x.fillStyle='#f00';x.fillRect(440,160,400,400);requestAnimationFrame(f)})`;
+    const kinds = { 'a background': u => page(`.p{background:url(${u}) 0 0/100% 100%}`, '<div class="p"></div>'), 'a background in quotes, with a script': u => page('', `<div class="p" style="background-image:url('${u}')"></div>`, '1'), 'an img': u => page('', `<img class="p" src="${u}">`), 'an img, with a script': u => page('', `<img class="p" src="${u}">`, '1'), 'a drawing': () => page('', '<canvas class="p" width="1280" height="720"></canvas>', draws) };
+    const x = J.canvas(160, 90).getContext('2d', { willReadFrequently: true }), lost = [], red = () => { const p = x.getImageData(80, 45, 1, 1).data; return p[0] > 200 && p[1] < 60 && p[2] < 60; };
+    for (const [kind, text] of Object.entries(kinds)) for (const cut of [false, true]) {
+      const film = await J.open(text(photo())), gone = []; for (const t of [0.13, 0.37, 0.61, 1.23]) { const img = await film.picture(t); x.fillStyle = '#fff'; x.fillRect(0, 0, 160, 90); cut ? x.drawImage(img, -560, -315, 1280, 720) : x.drawImage(img, 0, 0, 160, 90); if (!red()) gone.push(t); }
+      film.close?.(); if (gone.length) lost.push(`${kind}${cut ? ', cut' : ''} at ${gone.join(', ')} s`);
+    }
+    must(!lost.length, 'not there: ' + lost.join('; ')); return `${await J.comesLate() ? 'they come late here, and are waited for' : 'they are there at once'}`;
+  }));
 
   // tests/small-things.js, if it is there: is it seen that something moves, and how long it takes?
   for (const [name, [text, want, once]] of Object.entries(globalThis.smallThings || {})) await check(name, async () => {

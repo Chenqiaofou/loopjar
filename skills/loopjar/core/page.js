@@ -239,19 +239,22 @@
       }
       // The next one is a second page in the same frame. Or the first one, on a very slow computer: perhaps nobody was there yet to hear the question.
       let late = !arrived; f.onload = () => { if (!late) return this.leave(); late = false; f.contentWindow.postMessage({ ...this.asked, arrived: true }, '*'); };
-      return this.ask('ready', { arrived, probe, plan: this.plan, lines: this.lines });
+      return this.ask('ready', { arrived, probe, plan: this.plan, lines: this.lines }, 30000); // on a slow computer a page may work for a long time before it is there
     }
     ask(type, more = {}, patience = 15000) {
       const id = ++this.n; return new Promise((ok, no) => {
         if (this.gone) return no(new J.Trouble('left'));
-        const late = setTimeout(() => { this.waits.delete(id); no(new J.Trouble('stuck')); }, patience);
-        this.waits.set(id, d => { clearTimeout(late); d.left ? no(new J.Trouble('left')) : d.failed ? no(new Error(d.failed)) : ok(d); }); this.frame.contentWindow.postMessage(this.asked = { key: this.key, id, type, ...more }, '*');
+        const enough = J.awake(patience, () => { this.waits.delete(id); no(new J.Trouble('stuck')); });
+        this.waits.set(id, d => { enough(); d.left ? no(new J.Trouble('left')) : d.failed ? no(new Error(d.failed)) : ok(d); }); this.frame.contentWindow.postMessage(this.asked = { key: this.key, id, type, ...more }, '*');
       });
     }
     async at(t, share, look) { if (t < this.t - 1e-6 || !this.frame) await this.start(); this.t = t; return this.ask('at', { t, share, look }); }
     stop() { removeEventListener('message', this.hear); this.frame?.remove(); this.frame = null; }
   }
   J.pause = ms => new Promise(ok => setTimeout(ok, ms));
+  // After so many ms in which we were awake -> a function that calls it off. While the computer sleeps, or the page keeps the whole
+  // browser busy (Safari, Firefox), no answer can be heard: that is no reason to give up in the moment it is over.
+  J.awake = (ms, done) => { let was = performance.now(), t; const go = () => { const now = performance.now(); ms -= Math.min(1000, now - was); was = now; ms > 0 ? next() : done(); }, next = () => { t = setTimeout(go, Math.min(500, ms)); }; next(); return () => clearTimeout(t); };
 
   // html (an element, cleaned) -> a picture that holds the page
   function wrap(html, width, height, dark, behind) {

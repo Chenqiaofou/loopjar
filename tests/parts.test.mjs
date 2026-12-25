@@ -2,8 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
+import { ask } from '../tools/ask.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const CORE = join(ROOT, 'skills/loopjar/core'), SRC = join(ROOT, 'src'), read = (...p) => readFileSync(join(...p), 'utf8');
@@ -79,4 +81,14 @@ test('both languages say the same things', () => {
 test('the example is the file in docs, and the page asks the internet for nothing', () => {
   assert.equal(J.example, readFileSync(join(ROOT, 'docs/goldfish.svg'), 'utf8')); const page = readFileSync(join(ROOT, 'index.html'), 'utf8') + readFileSync(join(ROOT, 'style.css'), 'utf8');
   assert.deepEqual([...page.matchAll(/(?:src|href)="(https?:[^"]+)"|url\((https?:[^)]+)\)/g)].map(m => m[1] || m[2]), ['https://github.com/Chenqiaofou/loopjar'], 'only the link to the project');
+});
+
+// tools/ask.mjs, which talks to the driver of Firefox: fetch() of Node gives up after 300 seconds, so it must not be used for this
+test('a slow answer is waited for, and none is not waited for for ever', async () => {
+  const server = createServer((q, r) => { let all = ''; q.on('data', d => { all += d; }); q.on('end', () => { if (q.url === '/slow') setTimeout(() => r.end(JSON.stringify({ value: [q.method, all] })), 700); else if (q.url === '/odd') r.end('<html>'); }); }), own = globalThis.fetch;
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const at = `http://127.0.0.1:${server.address().port}`; globalThis.fetch = () => { throw new Error('not with fetch'); };
+  try {
+    assert.deepEqual(await ask(at + '/slow', { method: 'POST', body: { a: 'ä' } }), { value: ['POST', '{"a":"ä"}'] }); assert.deepEqual(await ask(at + '/slow'), { value: ['GET', ''] });
+    await assert.rejects(ask(at + '/never', { limit: 1000 }), /^Error: GET \/never: no answer after 1 s$/); await assert.rejects(ask(at + '/odd'), /no JSON, but <html>/);
+  } finally { globalThis.fetch = own; server.closeAllConnections(); server.close(); }
 });

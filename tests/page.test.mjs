@@ -45,7 +45,7 @@ test('ways in: dropped, pasted, typed', { timeout: 60000 * LONG }, () => chrome(
 test('what cannot be opened is named, and the page goes on', { timeout: 90000 * LONG }, () => chrome(async open => {
   const p = await open(HOME, { lang: 'en-US' });
   const cases = [['hello.txt', 'hello', 'no-svg'], ['empty.svg', '', 'empty'], ['white.svg', '  \n', 'empty'], ['cut.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"', 'broken'], ['cat.gif', [71, 73, 70, 56, 57, 97, 1, 0], 'picture'], ['clip.mp4', [0, 0, 0, 32, 102, 116, 121, 112, 1], 'picture'], ['a.json', '{"v":"5.7","fr":30,"ip":0,"op":60,"layers":[]}', 'lottie'], ['blank.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>g{animation:a 1s infinite}@keyframes a{to{opacity:0}}</style><g/></svg>', 'blank'], ['net.html', sample('pages/script-from-the-net.html'), 'library'], ['nosy.html', sample('pages/nosy.html'), 'left'], ['noise.svg', Array.from({ length: 3000 }, (_, i) => i * 7919 % 251), 'no-svg'], ['spin.html', '<!doctype html><body><script>for(;;);</script>', 'stuck']];
-  for (const [name, text, expected] of cases) { await drop(p, name, text); await until(p, `!document.getElementById('trouble').hidden||(!!Loopjar.app.film&&!Loopjar.app.busy)`, 30000); assert.equal(await word(p), expected, name); await p.js(`document.getElementById('trouble').hidden=true`); }
+  for (const [name, text, expected] of cases) { await drop(p, name, text); await until(p, `!document.getElementById('trouble').hidden||(!!Loopjar.app.film&&!Loopjar.app.busy)`, 45000); /* a page without an end is given up after 38 seconds */ assert.equal(await word(p), expected, name); await p.js(`document.getElementById('trouble').hidden=true`); }
   await drop(p, 'ok.svg', sample('samples/css-spinner.svg')); await until(p, `!!Loopjar.app.film`); assert.deepEqual(quiet(p), []);
 }));
 
@@ -125,10 +125,18 @@ test('nothing moves: the reason is named, in both languages', { timeout: 90000 *
     for (const [name, words] of Object.entries(said)) { await drop(p, name + '.html', await p.js(`scrollPages[${JSON.stringify(name)}].page`)); await until(p, open_(name)); assert.match(await p.js(`document.getElementById('notes').innerText`), words[i], name); }
     await drop(p, 'e.html', await p.js(`scrollPages['its script fails'].page`)); await until(p, open_('e')); await p.js(`document.querySelector('#notes button').click()`); await until(p, `!!copied`); assert.match(await p.js(`copied`), [/find the error and mend it/, /找到错误并修好/][i]); }));
 }));
-// Seen on a computer that was busy with everything at once: the page came after the eight seconds it is given, and was taken for a second one. The clock runs a hundred times as fast here.
+// Seen on a computer that was busy with everything at once: the page came after the eight seconds it is given, and was taken for a second one. Those eight seconds are 0.08 here.
 test('a page that needs long to load has not gone away', { timeout: 60000 * LONG }, () => chrome(async open => {
-  const p = await open(HOME), slow = `<!doctype html><title>x</title><style>i{position:absolute;width:200px;height:200px;background:#e33;animation:k 1s infinite}@keyframes k{50%{transform:translateX(500px)}}</style><i></i><script>let x=0;for(let i=0;i<9e8;i++)x+=i%7;document.title=x</script>`;
+  const p = await open(HOME), busy = 'let x=0;for(let i=0;i<N;i++)x+=i%7;', n = await p.js(`(()=>{let n=1e6,ms=0;for(;ms<200;n*=2){const t=performance.now();${busy.replace('N', 'n')}ms=performance.now()-t;if(ms>=200)return Math.round(n*1000/ms)}})()`); // as much as this computer does in a second
+  const slow = `<!doctype html><title>x</title><style>i{position:absolute;width:200px;height:200px;background:#e33;animation:k 1s infinite}@keyframes k{50%{transform:translateX(500px)}}</style><i></i><script>${busy.replace('N', n)}document.title=x</script>`;
   assert.equal(await p.js(`(async()=>{const J=Loopjar,pause=J.pause;J.pause=ms=>pause(ms/100);try{const f=await J.open(${JSON.stringify(slow)});return f.moving+' every '+f.round.length}catch(e){return e.word||String(e)}})()`), '1 every 1');
+}));
+// How long somebody is waited for: only the time counts in which an answer could have been heard. A page that never ends is given up all the same.
+test('a page that is stuck is given up, a computer that was asleep is not', { timeout: 60000 * LONG }, () => chrome(async open => {
+  const p = await open(HOME), block = `const nap=ms=>{for(const end=performance.now()+ms;performance.now()<end;);},wait=ms=>new Promise(ok=>setTimeout(ok,ms));`;
+  assert.equal(await p.js(`(async()=>{${block}let gone=false;Loopjar.awake(2000,()=>{gone=true});nap(3000);await wait(20);const straight=gone;await wait(300);const soon=gone;for(let i=0;i<400&&!gone;i++)await wait(20);return [straight,soon,gone].join()})()`), 'false,false,true');
+  assert.equal(await p.js(`(async()=>{${block}let gone=false;const off=Loopjar.awake(300,()=>{gone=true});off();await wait(700);return gone})()`), false);
+  assert.equal(await p.js(`(async()=>{const J=Loopjar,awake=J.awake,asked=[];J.awake=(ms,f)=>{asked.push(ms);return awake(ms/20,f)};J.pause=ms=>new Promise(ok=>setTimeout(ok,ms/20));try{await J.open('<!doctype html><title>x</title><b>x</b><script>for(;;);</scr'+'ipt>');return 'opened'}catch(e){return (e.word||String(e))+' '+asked}})()`), 'stuck 30000');
 }));
 // A new page in a frame has no size as long as nobody looks at the tab. Its scripts must not notice.
 test('a tab that nobody looks at', { timeout: 90000 * LONG }, () => chrome(async open => {

@@ -1,5 +1,22 @@
 name: test
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch: # by hand: all of it, or one group on one computer
+    inputs:
+      os:
+        description: Which computer
+        type: choice
+        options: [all, ubuntu-latest, windows-latest, macos-15-intel]
+        default: all
+      only:
+        description: Which tests
+        type: choice
+        options: [all, parts, skill, frames, page, places, firefox, safari]
+        default: all
+      part:
+        description: "Safari only: a word from the name of the group (scrolled, small things, canvas, what this browser does)"
+        type: string
 permissions:
   contents: read
 jobs:
@@ -7,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        os: ${{ fromJSON(contains(fromJSON('["","all"]'), inputs.os || '') && '["ubuntu-latest","windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.os)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 170
     # every step has its own end, so that one that hangs does not take the ones after it along
@@ -18,32 +35,36 @@ jobs:
           node-version: 24
       - run: node --test tests/parts.test.mjs
         timeout-minutes: 5
+        if: ${{ !cancelled() && contains(fromJSON('["","all","parts"]'), inputs.only || '') }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
       - name: The skill
         run: node --test tests/skill.test.mjs
         timeout-minutes: 20
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["","all","skill"]'), inputs.only || '') }}
       - run: node --test tests/frames.test.mjs
         timeout-minutes: 15
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["","all","frames"]'), inputs.only || '') }}
       - run: node --test tests/page.test.mjs
         timeout-minutes: 30
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["","all","page"]'), inputs.only || '') }}
       - run: node --test tests/places.test.mjs
         timeout-minutes: 30
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["","all","places"]'), inputs.only || '') }}
       - name: Firefox
         run: node --test tests/firefox.test.mjs
         timeout-minutes: 20
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["","all","firefox"]'), inputs.only || '') }}
       - name: The engine of Safari
         run: node --test tests/safari.test.mjs
         timeout-minutes: 35
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        env:
+          PART: ${{ inputs.part }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && contains(fromJSON('["","all","safari"]'), inputs.only || '') }}
   # the skill says that Python 3.9 is enough
   oldest-python:
+    if: ${{ contains(fromJSON('["","all"]'), inputs.os || '') && contains(fromJSON('["","all","skill"]'), inputs.only || '') }}
     strategy:
       fail-fast: false
       matrix:

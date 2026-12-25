@@ -1,8 +1,8 @@
 // Keeps the page on this computer, so that it opens without the internet. Written by tools/app.mjs, not by hand.
 // A new version is fetched quietly and takes over as soon as all of it is here. The page changes over when there is nothing to lose (src/app.js).
-const V = 'd50cd9b6465d', NOW = 'loopjar-' + V, home = new URL('./', self.registration.scope);
+const V = 'e8bd5677c69c', NOW = 'loopjar-' + V, home = new URL('./', self.registration.scope);
 const FILES = {
-  "index.html": "sha256-HqWuq1/5HwGVOnsbqVqqhfZIUMiSh+QmFfj/p2oX/hw=",
+  "index.html": "sha256-pdKhqRoz2MMdm75dz9qX7+UPjrFFN5IINbH1SJzp0aQ=",
   "app.webmanifest": "sha256-19/kfLjGF5iRVFj8tDMFAvEpQnLD8ho7wp8+05AuHno=",
   "icons/180.png": "sha256-3eLYksrKGQ8JZ01ed26UaPBkwfwB7RFgfEwMrMOkaCw=",
   "icons/192.png": "sha256-KZQWGowUXEzOJpne4zcqYq1QYUMMe//q9W4xNvSZw6I=",
@@ -14,8 +14,8 @@ const FILES = {
   "skills/loopjar/core/rhythm.js": "sha256-qoXg7+euieFsMHJyGIEZIxN7wby3wkZqO+8wg9pA6g4=",
   "skills/loopjar/core/svg.js": "sha256-aVynWD8OpiHhZtRZegBZ4wtEvaMhHwENb129zkGsBEs=",
   "skills/loopjar/core/scroll.js": "sha256-keawoB8k04+QQoNcysf7wx9CoMoI9AqIafg01C8rwPQ=",
-  "skills/loopjar/core/page.js": "sha256-LIcpppDr5fenAlXypKihyoyay8XjGdU4jknlN9a/aqg=",
-  "skills/loopjar/core/paint.js": "sha256-mA1rbE6jefNHgR3jKeOijqYLd8k+DOfKs1MbhmzO+6U=",
+  "skills/loopjar/core/page.js": "sha256-rjfu/qwcZDvWR2wHE+PCaGfm5xZFX1P9Hc05zgCP/PU=",
+  "skills/loopjar/core/paint.js": "sha256-rPsC/vdP+Um0zo4u1sbFeVQWlMvEtoC7LDif5MEosic=",
   "skills/loopjar/core/mp4.js": "sha256-1oxqQpD5UrEg75yzybnLqBagokIXtioKaMB6g6Az0AE=",
   "skills/loopjar/core/video.js": "sha256-Pmv4s8gf8goG/CqjRv4UO5fTSwelvj3hdY7PLNGu1JM=",
   "skills/loopjar/core/h264.js": "sha256-0sc0PMq2KiYbiFKrjX8FOaMXLZ535ZLFa0h8yx4G1dg=",

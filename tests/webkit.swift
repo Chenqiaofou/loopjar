@@ -27,7 +27,7 @@ final class Page: NSObject, WKNavigationDelegate {
         if let first = env["FIRST"] { _ = try await v.evaluateJavaScript(first + ";0") }
         _ = try await v.evaluateJavaScript(String(contentsOf: root.appendingPathComponent("tests/in-page.js"), encoding: .utf8) + ";0")
         step = "the checks are running"
-        let r = try await v.callAsyncJavaScript("return JSON.stringify({ agent: navigator.userAgent, encoder: typeof VideoEncoder, results: await checkLoopjar({ goldfish: null, ...samples }) })", arguments: ["samples": samples], in: nil, contentWorld: .page)
+        let r = try await v.callAsyncJavaScript("return JSON.stringify({ agent: navigator.userAgent, encoder: typeof VideoEncoder, facts: typeof browserFacts === 'function' ? await browserFacts() : [], results: await checkLoopjar({ goldfish: null, ...samples }) })", arguments: ["samples": samples], in: nil, contentWorld: .page)
         print(r as? String ?? "{}"); fflush(stdout); exit(0)
       } catch { finish(["error": String(describing: error)], 1) }
     }

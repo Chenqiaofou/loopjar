@@ -27,9 +27,9 @@ const seconds = ms => Math.round(ms / 100) / 10 + ' s';
 // Starts Chrome, lets use(open) work with it, and shuts it again, also when it does not answer any more.
 // answer: how long it may take over one command, patience: over one piece of code in a page, limit: over everything.
 // open.note: what is being done, for the message when something gets stuck.
-export async function chrome(use, { args = [], answer = 30000 * SLOW, patience = 90000 * SLOW, limit = 200000 * SLOW } = {}) {
+export async function chrome(use, { args = [], answer = 30000 * SLOW, patience = 90000 * SLOW, limit = 200000 * SLOW, program = CHROME, start = 25000 * SLOW } = {}) {
   await turn();
-  const dir = mkdtempSync(join(tmpdir(), 'loopjar-')), tabs = []; let said = '', over = '', app;
+  let dir, app; const tabs = []; let said = '', over = '';
   const at = () => open.note ? ` | while: ${open.note}` : '', waits = () => tabs.flatMap((t, i) => [...t.waiting.values()].map(w => `tab ${i + 1} (${t.at}): ${w.what}, for ${seconds(Date.now() - w.since)}`)).join(' | ') || 'nothing from Chrome';
   const end = why => { over ||= why; for (const t of tabs) t.end(over); };
   const open = async (address = 'about:blank', { width = 1200, height = 800, scale = 1, dark = false, still = false, lang, mobile = false, before } = {}) => {
@@ -72,19 +72,30 @@ export async function chrome(use, { args = [], answer = 30000 * SLOW, patience =
     const close = () => { me.end('the tab was closed'); return fetch(`http://127.0.0.1:${app.port}/json/close/${tab.id}`, { signal: AbortSignal.timeout(answer) }).catch(() => {}); };
     return { js, go, shot, send, events, hear, close };
   };
+  const shut = async () => {
+    const off = ms => { let t; return Promise.race([app.off, new Promise(ok => { t = setTimeout(ok, ms, false); })]).finally(() => clearTimeout(t)); };
+    if (app?.pid) { app.kill(); if (!await off(3000)) { app.kill('SIGKILL'); await off(3000); } app.stderr.destroy(); app.unref(); }
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Chrome is still letting go */ }
+  };
+  // Now and then a Chrome does not come up at all. That says nothing about loopjar: it gets one more chance, in a folder of its own,
+  // and this is said aloud. What goes wrong after it has started is never tried again.
+  const begin = async () => {
+    dir = mkdtempSync(join(tmpdir(), 'loopjar-')); said = over = '';
+    const me = app = spawn(program, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', ...(process.env.CI ? ['--no-sandbox'] : []), ...args, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    alive.add(me); open.pid = me.pid; me.off = new Promise(ok => me.once('exit', (code, signal) => { alive.delete(me); if (me === app) end(`Chrome ended by itself (${signal || code})`); ok(true); }));
+    me.port = await within(new Promise((ok, no) => {
+      me.once('error', no); me.off.then(() => no(new Error(`it ended: ${over} ${said.slice(-400)}`)));
+      me.stderr.on('data', d => { said = (said + d).slice(-2000); const m = said.match(/ws:\/\/\S+:(\d+)\//); if (m) ok(m[1]); });
+    }), start, () => `no word after ${seconds(start)}: ${said.slice(-400)}`);
+  };
   try {
-    app = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', ...(process.env.CI ? ['--no-sandbox'] : []), ...args, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    alive.add(app); open.pid = app.pid; app.off = new Promise(ok => app.once('exit', (code, signal) => { alive.delete(app); end(`Chrome ended by itself (${signal || code})`); ok(true); }));
-    app.port = await within(new Promise((ok, no) => {
-      app.once('error', no); app.off.then(() => no(new Error(`Chrome did not start: ${over} ${said}`)));
-      app.stderr.on('data', d => { said = (said + d).slice(-2000); const m = said.match(/ws:\/\/\S+:(\d+)\//); if (m) ok(m[1]); });
-    }), 40000 * SLOW, () => 'Chrome did not start: ' + said.slice(-400));
+    try { await begin(); } catch (e) {
+      if (e.code === 'ENOENT') throw e; const why = e.message.trim(); console.error(`${process.env.CI ? '::warning title=Chrome::' : ''}Chrome did not start (${why.replace(/\s+/g, ' ')}). Once more, in a new folder.`);
+      await shut(); try { await begin(); } catch (again) { throw new Error(`Chrome did not start, twice: ${why} | ${again.message}`); }
+    }
     const job = (async () => use(open))(); job.catch(() => {}); // it may still complain after it was cut off
     return await within(job, limit, () => `stuck: not done after ${seconds(limit)}${at()} | waiting for: ${waits()}`);
   } finally {
-    end('Chrome was shut'); const off = ms => { let t; return Promise.race([app.off, new Promise(ok => { t = setTimeout(ok, ms, false); })]).finally(() => clearTimeout(t)); };
-    if (app?.pid) { app.kill(); if (!await off(3000)) { app.kill('SIGKILL'); await off(3000); } app.stderr.destroy(); app.unref(); }
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Chrome is still letting go */ }
-    done();
+    end('Chrome was shut'); await shut(); done();
   }
 }
