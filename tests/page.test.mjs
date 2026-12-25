@@ -44,6 +44,24 @@ test('what cannot be opened is named, and the page goes on', { timeout: 90000 * 
   await drop(p, 'ok.svg', sample('samples/css-spinner.svg')); await until(p, `!!Loopjar.app.film`); assert.deepEqual(quiet(p), []);
 }));
 
+// The clock of a page is ours, the way to another address is not: how far the page got by then depends on the computer.
+const box = script => `<!doctype html><body style="margin:0"><style>@keyframes a{50%{transform:translateX(600px)}}b{position:absolute;top:100px;width:400px;height:400px;background:#e33;animation:a 1s infinite}</style><b></b><script>${script}</script><p>x</p></body>`, GO = `location.href='https://example.com/go'`;
+test('a page that goes to another address is told so, on a fast and on a slow computer', { timeout: 90000 * SLOW, concurrency: true }, async t => {
+  for (const rate of [1, 8]) t.test(rate === 1 ? 'fast' : 'slow', () => chrome(async open => {
+    const p = await open(HOME, { lang: 'en-US' }); await p.send('Emulation.setCPUThrottlingRate', { rate }); const said = {};
+    for (const [name, text] of Object.entries({ 'at once': box(GO), 'to nothing': box(`location.replace('about:blank')`), 'when it is there': box(`addEventListener('load',()=>{${GO}})`), 'after 0.3 s': box(`setTimeout(()=>{${GO}},300)`), 'after 1 s': box(`setTimeout(()=>{${GO}},1000)`), 'after 2.9 s': box(`setTimeout(()=>{${GO}},2900)`), 'again and again': box(`setInterval(()=>{${GO}},40)`), 'to itself': box(`setTimeout(()=>location.reload(),500)`), 'a link': box(`setTimeout(()=>{const a=document.createElement('a');a.href='https://example.com/a';document.body.append(a);a.click()},500)`) })) { await drop(p, 'x.html', text); await until(p, settled); said[name] = await word(p); await p.js(`document.getElementById('trouble').hidden=true`); }
+    assert.deepEqual([...new Set(Object.values(said))], ['left'], JSON.stringify(said));
+    // it goes in the middle of the work: named, and no file
+    await p.js(`globalThis.live=null;Loopjar.open(${JSON.stringify(box(`setTimeout(()=>{${GO}},7000)`))},{seconds:10}).then(async f=>{try{await Loopjar.take(f,await Loopjar.onGround({},'FFFFFF'),'chat');live='made'}catch(e){live=e.word||String(e)}})`); await until(p, `live`); assert.equal(await p.js(`live`), 'left'); assert.deepEqual(quiet(p), []);
+  }));
+  // Nothing is missing when it goes after that: it is taken along, and what stands on the stage starts again.
+  t.test('long after we have seen it all', () => chrome(async open => {
+    const p = await open(HOME, { lang: 'en-US' }), hears = `(()=>{const f=document.querySelector('#show iframe');return new Promise(ok=>{const h=e=>{if(e.source===f.contentWindow&&e.data==='here'){removeEventListener('message',h);ok(true)}};addEventListener('message',h);f.contentWindow.postMessage('?','*');setTimeout(()=>ok(false),300)})})()`;
+    await drop(p, 'late.html', box(`addEventListener('message',e=>{if(e.data==='?')parent.postMessage('here','*')});addEventListener('beforeunload',()=>parent.postMessage('bye','*'));setTimeout(()=>{${GO}},3300)`)); await p.js(`globalThis.byes=0;addEventListener('message',e=>{if(e.data==='bye')byes++});0`); await until(p, settled); assert.equal(await word(p), null); assert.equal(await p.js(`document.getElementById('how-long').textContent`), 'Repeats every 1 seconds');
+    await until(p, `byes>0`); await wait(300); await until(p, hears, 15000); // not an error page await p.js(`document.querySelector('[data-place=chat]').click()`); await until(p, `!!Loopjar.app.result`); assert.deepEqual(quiet(p), []);
+  }));
+});
+
 test('stop means stop, and a new file wins over an old one', { timeout: 90000 * SLOW }, () => chrome(async open => {
   const p = await open(HOME, { lang: 'en-US' }), dir = mkdtempSync(join(tmpdir(), 'loopjar-dl-')); await p.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
   // Two minutes of film, so that no computer is done before the click. The page clicks by itself: a message from here can be late.

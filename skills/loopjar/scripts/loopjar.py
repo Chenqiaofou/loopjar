@@ -11,6 +11,7 @@ what to look at, and what to do next.
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -41,7 +42,7 @@ TROUBLE = {
     'still': ('nothing in it moves by itself', 'If a click or a mouse starts it, make a copy that starts by itself. If it is a plain picture, put the picture itself into the slide.'),
     'library': ('it needs a script from the internet, and loopjar never goes online', 'Put the library next to the file (from node_modules, or a copy the user agrees to download), and point the <script src> at it. Then run the same command.'),
     'stuck': ('it never comes to rest, so it was stopped', 'Look for a loop without an end in its script.'),
-    'left': ('the page leaves for another address as soon as it opens', 'Use only the animation, not the whole page.'),
+    'left': ('the page goes to another address by itself', 'Make a copy with only the animation, without the line that changes the address or loads the page again. Then run the same command with the copy.'),
     'memory': ('the computer ran out of memory', 'Try --seconds with a smaller number.'),
     'oops': ('something went wrong inside loopjar', 'Run it once more. If it fails again, tell the user and give them the line above.'),
 }
@@ -63,8 +64,11 @@ def plain_output():
         if hasattr(stream, 'reconfigure'): stream.reconfigure(encoding='utf-8' if os.name != 'nt' or (stream.encoding or '').lower().replace('-', '') == 'utf8' else 'ascii', errors='backslashreplace')
 
 
+def full(path): return Path(os.path.abspath(path)).resolve()  # resolve() alone: Python 3.9 on Windows leaves a folder that is not there yet as it was typed
+
+
 def shown(path):
-    path, here = Path(path).resolve(), Path.cwd().resolve()
+    path, here = full(path), Path.cwd().resolve()
     return path.relative_to(here).as_posix() if here in path.parents else path.as_posix()
 
 
@@ -90,23 +94,26 @@ def size(n): return f'{n / 1e6:.1f} MB' if n >= 1e6 else f'{max(1, round(n / 1e3
 def length(s): return f'{s:.1f}'.rstrip('0').rstrip('.') + ' s'
 
 
-LEDGER = Path(tempfile.gettempdir()) / 'loopjar-made.json'
+MADE = Path(tempfile.gettempdir()) / 'loopjar-made'  # one small file for each draft, so that commands that run at the same time do not lose what the others wrote
 
 
-def ledger():
-    try: return json.loads(LEDGER.read_text(encoding='utf-8'))
-    except (OSError, ValueError): return {}
+def entry(path): return MADE / (hashlib.sha256(str(path).encode('utf-8', 'surrogatepass')).hexdigest()[:32] + '.json')
+def mark(path, source): return [str(path), str(source), path.stat().st_size, path.stat().st_mtime_ns]
 
 
-def mark(path): return [path.stat().st_size, path.stat().st_mtime_ns]
+def is_ours(path, source):
+    try: return json.loads(entry(path).read_text(encoding='utf-8')) == mark(path, source)
+    except (OSError, ValueError): return False
 
 
 def is_open(path):
     """In PowerPoint, which puts a ~$ file next to it, or in a player. Windows does not let others write to such a file."""
-    if path.with_name('~$' + path.name).exists(): return True
-    try:
-        with open(path, 'r+b'): return False
-    except OSError: return True
+    if path.with_name('~$' + path.name).exists() or not os.access(path, os.W_OK): return True
+    for wait in (.1, .2, .4, .8, 0):  # a virus scanner lets go in a moment, a program that shows the file does not
+        try:
+            with open(path, 'r+b'): return False
+        except OSError: time.sleep(wait)
+    return True
 
 
 def another(path, taken=Path.exists):
@@ -118,19 +125,18 @@ def another(path, taken=Path.exists):
 def free(path, source):
     """Never over something that is there: rocket.pptx, rocket-2.pptx, ... Only a draft that an earlier run made from the
     same animation, and that nobody has touched since or is looking at, is replaced."""
-    made = ledger()
     def taken(out):
         if not out.exists(): return False
-        if made.get(str(out)) != [str(source), *mark(out)]: return True
+        if not is_ours(out, source): return True
         if is_open(out): print(f'  note: {shown(out)} is open in another program or write-protected, so it stays as it is'); return True
         return False
     return another(path, taken)
 
 
 def remember(path, source):
-    made = {k: v for k, v in ledger().items() if os.path.exists(k)}
-    made[str(path)] = [str(source), *mark(path)]
-    try: LEDGER.write_text(json.dumps(made), encoding='utf-8')
+    try:
+        MADE.mkdir(exist_ok=True)
+        entry(path).write_text(json.dumps(mark(path, source)), encoding='utf-8')
     except OSError: pass  # then the next one gets a number
 
 
@@ -190,7 +196,7 @@ def make(tab, path, places, a, scratch):
     film = ask(tab, f'bench.open({json.dumps(dict(dark=a.dark, seconds=a.seconds, ground=a.background))})', 180)
     about = f'{film["width"]:.0f}x{film["height"]:.0f}, ' + (f'{length(film["seconds"])} long' if film['unsure'] else f'repeats every {length(film["seconds"])}' if film['loops'] else f'plays once, {length(film["seconds"])}')
     print(f'{shown(path)}: {about}')
-    out, stem = Path(a.out).resolve() if a.out else path.resolve().parent, re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', path.stem).strip() or 'animation'
+    out, stem = full(a.out) if a.out else path.resolve().parent, re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', path.stem).strip() or 'animation'
     out.mkdir(parents=True, exist_ok=True)
     results = []
     for place in places:
@@ -243,10 +249,11 @@ def main():
     if a.into and not Path(a.into).is_file(): p.error(f'--into: there is no file {a.into}')
 
     scratch, results, failed = Path(tempfile.mkdtemp(prefix='loopjar-look-')), [], 0
-    for old in Path(tempfile.gettempdir()).glob('loopjar-look-*'):  # pictures of yesterday
-        try:
-            if time.time() - old.stat().st_mtime > 86400: shutil.rmtree(old, ignore_errors=True)
-        except OSError: pass
+    for days, kind in ((1, 'loopjar-look-*'), (90, 'loopjar-made/*.json')):  # pictures of yesterday, drafts nobody works on any more
+        for old in Path(tempfile.gettempdir()).glob(kind):
+            try:
+                if time.time() - old.stat().st_mtime > days * 86400: old.unlink() if old.suffix else shutil.rmtree(old, ignore_errors=True)
+            except OSError: pass
     try:
         with browser.Browser() as b:
             tab = browser.Tab(b)
@@ -267,7 +274,7 @@ def main():
     slides = [r for r in results if r['place'] == 'slide']
     if a.into and slides:
         base, at = Path(a.into).expanduser().resolve(), a.after
-        folder = Path(a.out).resolve() if a.out else base.parent
+        folder = full(a.out) if a.out else base.parent
         if base.with_name('~$' + base.name).exists(): print(f'  note: {base.name} is open in PowerPoint. What is not saved there yet is not in the copy')
         try:
             now = base

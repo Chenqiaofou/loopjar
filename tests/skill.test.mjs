@@ -10,7 +10,7 @@ import { ROOT, SLOW } from '../tools/chrome.mjs';
 const SCRIPT = join(ROOT, 'skills/loopjar/scripts/loopjar.py'), PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const python = (args, cwd, env = {}) => new Promise(ok => execFile(PYTHON, args, { cwd, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...env } }, (e, out, err) => ok({ code: e ? e.code : 0, out: out + err })));
 // as on Windows, where a file that is still open cannot be deleted
-const run = (cwd, ...args) => python([join(ROOT, 'tests/like-windows.py'), SCRIPT, ...args], cwd);
+const run = (cwd, ...args) => held(cwd, 0, ...args), held = (cwd, seconds, ...args) => python([join(ROOT, 'tests/like-windows.py'), SCRIPT, ...args], cwd, { HELD: String(seconds) });
 const folder = files => { const d = mkdtempSync(join(tmpdir(), 'loopjar skill ')); for (const f of files) copyFileSync(join(ROOT, 'tests', f), join(d, f.split('/').pop())); return d; };
 // reads a deck the way PowerPoint walks through it: from the list of slides to every part they point at
 const WALK = `
@@ -58,6 +58,16 @@ r=files['ppt/_rels/presentation.xml.rels'].decode(); r=re.sub(r'<Relationship Id
 with zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED) as z:
     for n,b in files.items(): z.writestr(n,b)
 `;
+const MANY = `
+import sys; sys.path.insert(0,sys.argv[1]); sys.argv=sys.argv[:1]
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import loopjar
+here=Path.cwd().resolve(); files=[here/('%d.gif'%n) for n in range(60)]
+def one(f): f.write_bytes(b'x'); loopjar.remember(f,here/'a.svg')
+with ThreadPoolExecutor(8) as p: list(p.map(one,files))
+print(sum(loopjar.free(f,here/'a.svg')!=f for f in files),'of 60 forgotten')
+`;
 const picture = out => { const m = out.match(/Look at it: (.+?\.png)/); assert.ok(m, out); assert.ok(existsSync(m[1]), m[1]); return m[1]; };
 
 test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
@@ -83,19 +93,27 @@ test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
     // nowhere to write to: said in words
     writeFileSync(join(d, 'file'), 'x'); const no = await run(d, 'css-spinner.svg', '--out', 'file'); assert.equal(no.code, 1, no.out); assert.match(no.out, /cannot be read or written/); assert.ok(!no.out.includes('Traceback'), no.out);
   });
+  t.test('a draft that is held for a moment is replaced, one that is held for long is not', async () => {
+    const d = folder(['samples/css-spinner.svg']), gifs = () => readdirSync(d).filter(f => f.endsWith('.gif')).sort(), go = seconds => held(d, seconds, 'css-spinner.svg', '--for', 'gif'); const one = await go(0); assert.equal(one.code, 0, one.out); assert.deepEqual(gifs(), ['css-spinner.gif'], one.out);
+    const moment = await go(0.5); assert.equal(moment.code, 0, moment.out); assert.deepEqual(gifs(), ['css-spinner.gif'], 'an old draft stayed behind:\n' + moment.out);
+    if (process.platform !== 'win32') { const long = await go(60); assert.equal(long.code, 0, long.out); assert.match(long.out, /css-spinner\.gif is open in another program/); assert.deepEqual(gifs(), ['css-spinner-2.gif', 'css-spinner.gif'], long.out); }
+  });
+  t.test('commands that run at the same time know their drafts afterwards', async () => {
+    const d = folder([]), r = await python(['-c', MANY, join(SCRIPT, '..')], d, { TMPDIR: d, TEMP: d, TMP: d }); assert.equal(r.out.trim(), '0 of 60 forgotten');
+  });
   t.test('a page with its own files next to it, everywhere at once', async () => {
     const d = folder([]); mkdirSync(join(d, 'parts')); writeFileSync(join(d, 'parts/move.js'), `const b=document.querySelector('b');requestAnimationFrame(function f(t){b.style.left=(t%2000)/10+'px';requestAnimationFrame(f)}) // </script> stays inside`);
     writeFileSync(join(d, 'parts/look.css'), 'body{margin:0;height:100vh;background:#fff url("dot.svg") no-repeat 600px 300px}b{position:absolute;top:200px;width:200px;height:200px;background:#e33}'); writeFileSync(join(d, 'parts/dot.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><circle cx="40" cy="40" r="40" fill="#07f"/></svg>'); writeFileSync(join(d, 'secret.txt'), 'x');
     mkdirSync(join(d, 'show')); for (const f of readdirSync(join(d, 'parts'))) copyFileSync(join(d, 'parts', f), join(d, 'show', f)); writeFileSync(join(d, 'show/动画.html'), '<!doctype html><title>x</title><link rel="stylesheet" href="look.css"><b></b><img src="../secret.txt" alt=""><script src="./move.js?v=2"></script>');
     const r = await run(d, 'show/动画.html', '--for', 'tiktok,post,chat', '--out', 'made'); assert.equal(r.code, 0, r.out); assert.match(r.out, /repeats every 2 s/); assert.match(r.out, /not found next to the file.*secret/); assert.deepEqual(readdirSync(join(d, 'made')).sort(), ['动画-upright.mp4', '动画.gif', '动画.mp4']); assert.equal((r.out.match(/played, and it matches the animation/g) || []).length, 3, r.out);
-    const again = await run(d, 'show/动画.html', '--for', 'gif', '--out', 'made'); assert.equal(again.code, 0); assert.ok(!existsSync(join(d, 'made/动画-2.gif')), 'an old draft stayed behind');
-    writeFileSync(join(d, 'made/动画.gif'), 'mine now'); await run(d, 'show/动画.html', '--for', 'gif', '--out', 'made'); assert.equal(readFileSync(join(d, 'made/动画.gif'), 'utf8'), 'mine now', 'a file of the user was overwritten'); assert.ok(existsSync(join(d, 'made/动画-2.gif')));
+    const again = await run(d, 'show/动画.html', '--for', 'gif', '--out', 'made'); assert.equal(again.code, 0, again.out); assert.ok(!existsSync(join(d, 'made/动画-2.gif')), 'an old draft stayed behind:\n' + r.out + again.out);
+    writeFileSync(join(d, 'made/动画.gif'), 'mine now'); const third = await run(d, 'show/动画.html', '--for', 'gif', '--out', 'made'); assert.equal(readFileSync(join(d, 'made/动画.gif'), 'utf8'), 'mine now', 'a file of the user was overwritten'); assert.ok(existsSync(join(d, 'made/动画-2.gif')), third.out);
   });
   t.test('what cannot be made is named, with a way out', async () => {
     const d = folder([]); const put = (n, s) => writeFileSync(join(d, n), s);
-    put('still.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><rect width="50" height="50"/></svg>'); put('empty.html', ' '); put('gsap.html', '<!doctype html><script src="https://cdn.example.com/gsap.min.js"></script><h1 id="a">Hi</h1><script>gsap.to("#a",{x:200,repeat:-1})</script>'); put('words.txt', 'hello'); put('photo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])); put('lottie.json', '{"v":"5","fr":30,"ip":0,"op":60,"layers":[]}');
-    const r = await run(d, 'still.svg', 'empty.html', 'gsap.html', 'words.txt', 'photo.png', 'lottie.json', 'nowhere.svg'); assert.equal(r.code, 1);
-    for (const w of ['still.svg: nothing in it moves', 'empty.html: the file is empty', 'gsap.html: it needs a script from the internet', 'cdn.example.com/gsap.min.js', 'words.txt: this is not an animated', 'photo.png is not an SVG', 'lottie.json is a Lottie file', 'there is no file']) assert.ok(r.out.includes(w), `"${w}" is missing in:\n${r.out}`); assert.deepEqual(readdirSync(d).filter(f => /pptx|mp4|gif/.test(f)), []);
+    put('still.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><rect width="50" height="50"/></svg>'); put('empty.html', ' '); put('gsap.html', '<!doctype html><script src="https://cdn.example.com/gsap.min.js"></script><h1 id="a">Hi</h1><script>gsap.to("#a",{x:200,repeat:-1})</script>'); put('words.txt', 'hello'); put('away.html', '<!doctype html><h1 id="a">Hi</h1><script>let n=0;setInterval(()=>{a.style.marginLeft=n++%50*9+"px"},40);setTimeout(()=>{location.href="https://example.com/"},900)</script>'); put('photo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])); put('lottie.json', '{"v":"5","fr":30,"ip":0,"op":60,"layers":[]}');
+    const r = await run(d, 'still.svg', 'empty.html', 'gsap.html', 'words.txt', 'photo.png', 'lottie.json', 'away.html', 'nowhere.svg'); assert.equal(r.code, 1);
+    for (const w of ['still.svg: nothing in it moves', 'empty.html: the file is empty', 'gsap.html: it needs a script from the internet', 'cdn.example.com/gsap.min.js', 'words.txt: this is not an animated', 'photo.png is not an SVG', 'lottie.json is a Lottie file', 'away.html: the page goes to another address by itself', 'there is no file']) assert.ok(r.out.includes(w), `"${w}" is missing in:\n${r.out}`); assert.deepEqual(readdirSync(d).filter(f => /pptx|mp4|gif/.test(f)), []);
     put('ok.svg', readFileSync(join(ROOT, 'tests/samples/css-spinner.svg'))); put('old.pptx', Buffer.from('d0cf11e0a1b11ae1', 'hex')); const old = await run(d, 'ok.svg', '--into', 'old.pptx'); assert.equal(old.code, 1); assert.match(old.out, /old \.ppt, or a deck with a password/); assert.ok(existsSync(join(d, 'ok.pptx')), 'the slide by itself should be there');
     const none = await new Promise(ok => execFile(PYTHON, [SCRIPT, 'ok.svg'], { cwd: d, encoding: 'utf8', env: { PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin', SYSTEMROOT: process.env.SYSTEMROOT || '', HOME: d, CHROME: join(d, 'no-browser') } }, (e, out) => ok({ code: e?.code, out })));
     if (none.code) { assert.equal(none.code, 3, none.out); assert.match(none.out, /needs Chrome or Edge/); }

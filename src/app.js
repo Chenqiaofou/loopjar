@@ -101,7 +101,9 @@
     if (film.kind === 'svg') { const img = el('img', { alt: file.name }); let n = 0; const play = () => { img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(film.playing + `<!--${n++}-->`); }; play(); again(play); return put(img, film.width, film.height); }
     // a page plays in a closed box: no way in, no way out, no internet
     const f = el('iframe', { title: file.name, tabIndex: -1 }); f.setAttribute('sandbox', film.kind === 'live' ? 'allow-scripts' : ''); f.style.width = film.width + 'px'; f.style.height = film.height + 'px';
-    const play = () => { f.srcdoc = J.closedPage(film.playing, dark); }; play(); again(play); put(el('div', { className: 'frame' }, f), film.width, film.height);
+    // it may go to another address long after we have seen enough: then it starts again, or an error page would stand here
+    let began = 0, ours = false; const play = () => { ours = true; f.srcdoc = J.closedPage(film.playing, dark); }; f.onload = () => { if (ours) { ours = false; began = performance.now(); } else if (performance.now() - began > 500) play(); };
+    play(); again(play); put(el('div', { className: 'frame' }, f), film.width, film.height);
   }
 
   const nice = s => String(+s.toFixed(s < 10 ? 1 : 0));

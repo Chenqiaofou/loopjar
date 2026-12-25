@@ -40,6 +40,10 @@ globalThis.checkLoopjar = async function (samples = {}) {
   // what is inside a .zip that is not compressed
   const unzip = b => { const d = new DataView(b.buffer, b.byteOffset), files = {}; let p = 0; while (d.getUint32(p, true) === 0x04034b50) { const size = d.getUint32(p + 18, true), n = d.getUint16(p + 26, true), name = new TextDecoder().decode(b.subarray(p + 30, p + 30 + n)); files[name] = b.subarray(p + 30 + n, p + 30 + n + size); must(J.crc(files[name]) === d.getUint32(p + 14, true), 'checksum of ' + name); p += 30 + n + size; } return files; };
 
+  // a page that goes to another address: how soon that is noticed is different in every browser, what is said is not
+  const go = `location.href='https://example.com/go'`, leaves = { 'at once': go, 'when it is there': `addEventListener('load',()=>{${go}})`, 'after a second': `setTimeout(()=>{${go}},1000)`, 'just before the end': `setTimeout(()=>{${go}},2900)` };
+  await check('pages that go away', async () => { const said = []; for (const [when, script] of Object.entries(leaves)) { const t = performance.now(); let w; try { (await J.open(`<!doctype html><body><style>@keyframes a{50%{transform:translateX(600px)}}b{position:absolute;width:400px;height:400px;background:#e33;animation:a 1s infinite}</style><b></b><script>${script}</scr` + 'ipt><p>x</p>')).close(); w = 'opened'; } catch (e) { w = e.word || String(e); } said.push(`${when}: ${w} (${Math.round(performance.now() - t)} ms)`); } must(said.every(s => s.includes(': left (')), said.join(', ')); return said.join(', '); });
+
   const all = { ...(samples.goldfish === null ? {} : { goldfish: J.example }), ...samples }; if (all.goldfish === null) delete all.goldfish;
   for (const [name, text] of Object.entries(all)) {
     let film, look; await check(name + ': opens', async () => { film = await J.open(text); look = await looks(film); must(!look.empty, 'nothing to see'); must(look.moves, 'nothing moves'); return `${film.width}×${film.height}, ${film.round.length.toFixed(2)} s`; });

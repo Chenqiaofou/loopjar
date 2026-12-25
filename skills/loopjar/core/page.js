@@ -77,9 +77,13 @@
       return new XMLSerializer().serializeToString(copy);
     }
 
+    // Another address comes in real time, not in ours: sooner on one computer, later on the next. So the page says that it is going, before the next picture is done.
+    let whole = false; const bye = () => parent.postMessage({ key, left: true }, '*'); window.addEventListener('load', () => { whole = true; });
+    window.addEventListener('beforeunload', bye, true); window.addEventListener('pagehide', bye, true);
     window.addEventListener('message', async e => {
       const d = e.data; if (!d || d.key !== key) return; e.stopImmediatePropagation();
       try {
+        if (d.arrived && !whole) return bye(); // Safari stops reading a page that wants to go
         if (d.type === 'ready') { await document.fonts?.ready; await breathe(); hold(); }
         if (d.type === 'at') await goOn(d.t * 1000);
         const answer = { key, id: d.id };
@@ -98,21 +102,24 @@
   const inline = s => s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 
   class Live {
-    constructor(text, width, height, dark) { this.text = text; this.dark = dark; this.w = width; this.h = height; this.waits = new Map(); this.n = 0; this.hear = e => { const f = this.frame; if (!f || e.source !== f.contentWindow || e.data?.key !== this.key) return; const w = this.waits.get(e.data.id); this.waits.delete(e.data.id); w?.(e.data); }; addEventListener('message', this.hear); }
+    constructor(text, width, height, dark) { this.text = text; this.dark = dark; this.w = width; this.h = height; this.waits = new Map(); this.n = 0; this.hear = e => { const f = this.frame; if (!f || e.source !== f.contentWindow || e.data?.key !== this.key) return; if (e.data.left) return this.leave(); const w = this.waits.get(e.data.id); this.waits.delete(e.data.id); w?.(e.data); }; addEventListener('message', this.hear); }
+    // It went to another address, now or between two questions: nobody is there to answer any more.
+    leave() { this.gone = true; this.arrived?.(); for (const w of this.waits.values()) w({ left: true }); this.waits.clear(); }
     async start() {
-      this.frame?.remove(); this.key = Math.random().toString(36).slice(2); this.t = 0;
+      this.frame?.remove(); this.key = Math.random().toString(36).slice(2); this.t = 0; this.gone = false;
       const f = this.frame = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
       f.style.cssText = `position:fixed;left:-99999px;top:0;width:${this.w}px;height:${this.h}px;border:0;pointer-events:none`;
       // first the frame with its size, then the page: a script may ask for the width of the window straight away
       const empty = new Promise(ok => f.onload = ok); f.srcdoc = '<!doctype html>'; document.body.append(f); f.getBoundingClientRect(); await Promise.race([empty, J.pause(3000)]); f.getBoundingClientRect();
-      const loaded = new Promise(ok => f.onload = ok);
+      const loaded = new Promise(ok => f.onload = this.arrived = () => ok(true));
       f.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${RULES}">${SHUT}${asks(this.dark)}<script>(${inline(clockwork.toString())})(${JSON.stringify(this.key)});document.currentScript.remove()</scr` + `ipt>` + this.text;
-      await Promise.race([loaded, J.pause(8000)]);
-      f.onload = () => { for (const w of this.waits.values()) w({ left: true }); this.waits.clear(); }; // it went to some other address
-      return this.ask('ready');
+      const arrived = await Promise.race([loaded, J.pause(8000)]);
+      f.onload = () => this.leave(); // a second page in the same frame
+      return this.ask('ready', { arrived });
     }
     ask(type, more = {}, patience = 15000) {
       const id = ++this.n; return new Promise((ok, no) => {
+        if (this.gone) return no(new J.Trouble('left'));
         const late = setTimeout(() => { this.waits.delete(id); no(new J.Trouble('stuck')); }, patience);
         this.waits.set(id, d => { clearTimeout(late); d.left ? no(new J.Trouble('left')) : d.failed ? no(new Error(d.failed)) : ok(d); }); this.frame.contentWindow.postMessage({ key: this.key, id, type, ...more }, '*');
       });
@@ -187,6 +194,7 @@
         close() { live.stop(); room.close(); },
       };
       if (seconds) film.round = { from: 0, length: seconds, loops: true, chosen: true, speeds: new Map() }; else await watch(film, { onStep, signal });
+      await J.pause(50); if (live.gone) throw new J.Trouble('left'); // Safari says so a moment later
       return film;
     } catch (e) { live.stop(); room.close(); throw e; }
   };

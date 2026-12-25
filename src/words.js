@@ -21,7 +21,7 @@
     notes: { still: 'Nothing moves in this file by itself. If it moved where you found it, a click or a script on that page did it.', fonts: 'Its font is on the internet, and loopjar never goes online. The letters may look different.', pictures: 'Some pictures in it are on the internet, and loopjar never goes online. They are missing here.', styles: 'Part of its look is on the internet, and loopjar never goes online.', videos: 'Videos inside an animation do not come along.', frames: 'Pages inside the page do not come along.', script: 'It has a script that was left out. Check that everything moves as it should.' },
     trouble: {
       'no-svg': 'I can open animated SVG and HTML files. This is something else.', broken: 'This file is damaged and cannot be drawn. Save it again where it came from.', empty: 'This file is empty.', blank: 'It opens, but there is nothing to see. It may need something from the internet.',
-      library: 'It needs a script from the internet, and loopjar never goes online. Ask your AI to put everything into one file, then drop that here.', stuck: 'It never comes to rest, so I stopped it. Try a simpler version of it.', left: 'This page leaves for another address as soon as it opens. Drop just the animation, not the whole page.',
+      library: 'It needs a script from the internet, and loopjar never goes online. Ask your AI to put everything into one file, then drop that here.', stuck: 'It never comes to rest, so I stopped it. Try a simpler version of it.', left: 'This page goes to another address by itself. Drop just the animation, not the whole page.',
       picture: 'This is a picture or video already. In PowerPoint: Insert, then Pictures or Video.', lottie: 'This is a Lottie file. I cannot open those yet. Export it as an animated SVG first.', link: 'That is a link, and loopjar never goes online. Open it, save the animation (right click, Save image as), then drop the saved file.', big: 'This file is larger than 40 MB. That is too much for a browser.', oops: 'That did not work. Try again, or try another browser.', memory: 'Your computer ran out of room for this one. Close some tabs and try again.',
     },
     install: 'Install', installPhone: 'Tap Share, then Add to Home Screen.', installMac: 'In the menu bar: File, then Add to Dock.',
@@ -46,7 +46,7 @@
     notes: { still: '这个文件自己不会动。如果它在原来的网页上会动，那是点了一下，或者网页上的脚本让它动的。', fonts: '它的字体在网上，而这里从不联网，字可能和原来不一样。', pictures: '它有些图片在网上，而这里从不联网，所以没有显示。', styles: '它有一部分样式在网上，而这里从不联网。', videos: '动画里的视频带不走。', frames: '网页里套的网页带不走。', script: '它带的脚本没有运行，看看动得对不对。' },
     trouble: {
       'no-svg': '这里能打开会动的 SVG 和 HTML，这个不是。', broken: '这个文件坏了，画不出来。回到原来的地方重新存一份试试。', empty: '这个文件是空的。', blank: '能打开，但什么也看不到，可能缺了网上的东西。',
-      library: '它要用网上的脚本，而这里从不联网。让你的 AI 把东西都放进一个文件，再拖进来。', stuck: '它一直停不下来，我先把它关了。换个简单一点的版本试试。', left: '这个网页一打开就要跳到别的地址。只拖动画本身，不要拖整个网页。',
+      library: '它要用网上的脚本，而这里从不联网。让你的 AI 把东西都放进一个文件，再拖进来。', stuck: '它一直停不下来，我先把它关了。换个简单一点的版本试试。', left: '这个网页会自己跳到别的地址。只拖动画本身，不要拖整个网页。',
       picture: '这已经是图片或视频了。在 PPT 里点「插入」，再选图片或视频就行。', lottie: '这是 Lottie 文件，现在还打不开。先把它导出成会动的 SVG。', link: '这是一个链接，而这里从不联网。先打开它，右键「图片另存为」，再把存下来的文件拖进来。', big: '这个文件超过 40 MB，浏览器吃不消。', oops: '没做成。再试一次，或者换个浏览器。', memory: '电脑内存不够了。关掉几个标签页再试。',
     },
     install: '安装', installPhone: '点「分享」，再点「添加到主屏幕」。', installMac: '在菜单栏点「文件」，再点「添加到程序坞」。',
