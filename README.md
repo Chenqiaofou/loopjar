@@ -76,7 +76,7 @@ The skill needs Python 3.9 or newer, and Chrome, Chromium or Edge. Nothing else 
 
 The slide is built like PowerPoint builds its own: a normal H.264 video, the first picture as its cover, "start automatically", "loop until stopped". Does it not play for you? [Tell me](https://github.com/Chenqiaofou/loopjar/issues) which version you have. **Just the video** gives you the MP4: Insert, Video, This device.
 
-The page is tested in Chrome and in the engine of Safari. Edge is built like Chrome. A test for Firefox is in the repository. A browser without a video encoder gets loopjar's own, written for this page: a little slower, up to 1280 pixels wide.
+The page is tested in Chrome, in Firefox and, on a real Mac, in the engine of Safari. Edge is built like Chrome. Before the first video it tries out whether the encoder of your browser gets the colours right. If it does not, stops answering, or is not there at all, loopjar uses its own: a little slower, up to 1280 pixels wide.
 
 Files you drop run in a closed box: their scripts reach neither the page nor the network. [A test](tests/page.test.mjs) drops a file that tries everything and counts what gets out. The count must be zero.
 

@@ -9,7 +9,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,7 +18,7 @@ jobs:
       - run: node --test tests/parts.test.mjs
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.9"
+          python-version: "3.x"
       - name: The skill
         run: node --test tests/skill.test.mjs
         if: ${{ !cancelled() }}
@@ -34,3 +34,20 @@ jobs:
       - name: The engine of Safari
         run: node --test tests/safari.test.mjs
         if: ${{ !cancelled() && runner.os == 'macOS' }}
+  # the skill says that Python 3.9 is enough
+  oldest-python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]  # newer Ubuntus have no Python 3.9
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.9"
+      - run: node --test tests/skill.test.mjs

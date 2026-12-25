@@ -149,7 +149,7 @@
     }
   }
   const back = () => { $('job').hidden = true; preview(); about(); places(true); };
-  $('stop').onclick = () => { const p = $('places').firstElementChild; work?.abort(); work = null; turn++; back(); p.focus({ preventScroll: true }); };
+  $('stop').onclick = () => { if (!work) return; const p = $('places').firstElementChild; work?.abort(); work = null; turn++; back(); p.focus({ preventScroll: true }); };
 
   const size = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
   function save(i) { const a = el('a', { href: result.urls[i], download: result.files[i].name }); document.body.append(a); a.click(); a.remove(); }

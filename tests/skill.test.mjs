@@ -2,14 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, SLOW } from '../tools/chrome.mjs';
 
 const SCRIPT = join(ROOT, 'skills/loopjar/scripts/loopjar.py'), PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-const python = (args, cwd) => new Promise(ok => execFile(PYTHON, args, { cwd, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (e, out, err) => ok({ code: e ? e.code : 0, out: out + err })));
-const run = (cwd, ...args) => python([SCRIPT, ...args], cwd);
+const python = (args, cwd, env = {}) => new Promise(ok => execFile(PYTHON, args, { cwd, encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...env } }, (e, out, err) => ok({ code: e ? e.code : 0, out: out + err })));
+// as on Windows, where a file that is still open cannot be deleted
+const run = (cwd, ...args) => python([join(ROOT, 'tests/like-windows.py'), SCRIPT, ...args], cwd);
 const folder = files => { const d = mkdtempSync(join(tmpdir(), 'loopjar skill ')); for (const f of files) copyFileSync(join(ROOT, 'tests', f), join(d, f.split('/').pop())); return d; };
 // reads a deck the way PowerPoint walks through it: from the list of slides to every part they point at
 const WALK = `
@@ -69,6 +70,18 @@ test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
     const deck = await walk(join(d, 'my talk-with-goldfish.pptx')); assert.deepEqual(deck.slides.map(s => s.film), [false, false, true, true, false]); assert.deepEqual(deck.sections, deck.ids, 'the sections do not know the new slides');
     for (const s of deck.slides.filter(s => s.film)) { const [x, y, w, h] = s.box; assert.ok(x >= 0 && y >= 0 && x + w <= deck.size[0] && y + h <= deck.size[1] && Math.abs(x * 2 + w - deck.size[0]) < 3 && Math.abs(y * 2 + h - deck.size[1]) < 3, 'not in the middle of a 4:3 slide: ' + s.box); assert.equal(s.layout, 'ppt/slideLayouts/slideLayout1.xml', 'the empty layout is better'); }
     const end = await run(d, 'css-spinner.svg', '--into', 'my talk-with-goldfish.pptx'); assert.equal(end.code, 0, end.out); assert.match(end.out, /slide 6 of 6/); assert.equal((await walk(join(d, 'my talk-with-goldfish-with-css-spinner.pptx'))).slides.at(-1).film, true);
+  });
+  t.test('files that are open somewhere else', async () => {
+    const d = folder(['samples/css-spinner.svg']), deck = join(d, 'talk.pptx'), out = join(d, 'talk-with-css-spinner.pptx'); copyFileSync(join(d, 'css-spinner.svg'), join(d, 'css-spinner.html'));
+    assert.equal((await run(d, 'css-spinner.svg')).code, 0); assert.equal((await python(['-c', DECK, join(d, 'css-spinner.pptx'), deck])).out, '');
+    // a virus scanner holds the pieces: the deck is made all the same, and it is the good news that is told. Two files of the same name are two slides
+    writeFileSync(join(d, '~$talk.pptx'), 'x'); const r = await python([join(ROOT, 'tests/like-windows.py'), SCRIPT, 'css-spinner.svg', 'css-spinner.html', '--into', 'talk.pptx'], d, { STUCK: '1' }); assert.equal(r.code, 0, r.out); assert.match(r.out, /slide 4 of 4[^]*slide 5 of 5[^]*made talk-with-css-spinner\.pptx/); assert.match(r.out, /talk\.pptx is open in PowerPoint\. What is not saved/); assert.ok(!r.out.includes('Traceback')); assert.equal((await walk(out)).slides.filter(s => s.film).length, 2); assert.equal(new Set([...r.out.matchAll(/Look at it: (.+?\.png)/g)].map(m => m[1])).size, 2);
+    // the draft of last time is on somebody's screen, and another one cannot be written: both stay, and the new ones get a number
+    const was = readFileSync(out); writeFileSync(join(d, '~$talk-with-css-spinner.pptx'), 'x'); chmodSync(join(d, 'css-spinner.pptx'), 0o444);
+    const again = await run(d, 'css-spinner.svg', '--into', 'talk.pptx'); assert.equal(again.code, 0, again.out); assert.match(again.out, /talk-with-css-spinner\.pptx is open in another program[^]*made talk-with-css-spinner-2\.pptx/); assert.deepEqual(readFileSync(out), was);
+    const alone = await run(d, 'css-spinner.svg'); assert.equal(alone.code, 0, alone.out); assert.match(alone.out, /css-spinner\.pptx is open in another program[^]*made css-spinner-2\.pptx/); chmodSync(join(d, 'css-spinner.pptx'), 0o644);
+    // nowhere to write to: said in words
+    writeFileSync(join(d, 'file'), 'x'); const no = await run(d, 'css-spinner.svg', '--out', 'file'); assert.equal(no.code, 1, no.out); assert.match(no.out, /cannot be read or written/); assert.ok(!no.out.includes('Traceback'), no.out);
   });
   t.test('a page with its own files next to it, everywhere at once', async () => {
     const d = folder([]); mkdirSync(join(d, 'parts')); writeFileSync(join(d, 'parts/move.js'), `const b=document.querySelector('b');requestAnimationFrame(function f(t){b.style.left=(t%2000)/10+'px';requestAnimationFrame(f)}) // </script> stays inside`);

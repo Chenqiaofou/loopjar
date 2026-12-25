@@ -57,7 +57,9 @@ class Socket:
         data = text.encode() if isinstance(text, str) else text
         n = len(data)
         size = bytes([128 | n]) if n < 126 else bytes([254]) + struct.pack('>H', n) if n < 65536 else bytes([255]) + struct.pack('>Q', n)
-        self.s.sendall(bytes([128 | kind]) + size + b'\0\0\0\0' + data)  # a mask of zeros leaves the data as it is
+        self.s.settimeout(60)  # the last answer may have left a very short one
+        try: self.s.sendall(bytes([128 | kind]) + size + b'\0\0\0\0' + data)  # a mask of zeros leaves the data as it is
+        except OSError as e: raise Gone(f'the browser closed ({type(e).__name__})') from None
 
     def _take(self, n, until):
         parts, have = [self.rest], len(self.rest)

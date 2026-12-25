@@ -76,7 +76,7 @@ npx skills add Chenqiaofou/loopjar
 
 这一页是按 PowerPoint 自己的做法写的：普通的 H.264 视频，封面是第一帧，「自动播放」「循环播放，直到停止」。如果在你那里不播，[告诉我](https://github.com/Chenqiaofou/loopjar/issues)是哪个版本。点**只要视频**可以单独拿 MP4，在 PPT 里点「插入」「视频」「此设备」。
 
-网页在 Chrome 和 Safari 的内核里测过，Edge 和 Chrome 是同一个内核，仓库里也写好了 Firefox 的测试。浏览器不会做视频时，会换成 loopjar 自带的编码器，慢一点，最宽 1280。
+网页在 Chrome、Firefox 里测过，也在一台真 Mac 上用 Safari 的内核测过；Edge 和 Chrome 是同一个内核。第一次做视频前，它会先试一下浏览器做出来的颜色对不对；颜色不对、做着做着没动静，或者浏览器根本不会做视频，就换成 loopjar 自带的编码器，慢一点，最宽 1280。
 
 拖进来的文件关在一个盒子里运行，它的脚本碰不到页面，也连不上网。[有个测试](tests/page.test.mjs)会拖进一个什么都想偷的文件，数它发出去多少请求，必须是 0。
 

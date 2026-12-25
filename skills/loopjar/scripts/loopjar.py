@@ -85,6 +85,7 @@ def python():
 
 
 def command(*rest): return ' '.join([python(), word(shown(HERE / 'loopjar.py'))] + [word(r) for r in rest])
+def cannot(e): return f'{shown(e.filename) if e.filename else "a file"} cannot be read or written ({e.strerror or type(e).__name__})'
 def size(n): return f'{n / 1e6:.1f} MB' if n >= 1e6 else f'{max(1, round(n / 1e3))} KB'
 def length(s): return f'{s:.1f}'.rstrip('0').rstrip('.') + ' s'
 
@@ -100,12 +101,30 @@ def ledger():
 def mark(path): return [path.stat().st_size, path.stat().st_mtime_ns]
 
 
+def is_open(path):
+    """In PowerPoint, which puts a ~$ file next to it, or in a player. Windows does not let others write to such a file."""
+    if path.with_name('~$' + path.name).exists(): return True
+    try:
+        with open(path, 'r+b'): return False
+    except OSError: return True
+
+
+def another(path, taken=Path.exists):
+    n, out = 1, path
+    while taken(out): n += 1; out = path.with_name(f'{path.stem}-{n}{path.suffix}')
+    return out
+
+
 def free(path, source):
     """Never over something that is there: rocket.pptx, rocket-2.pptx, ... Only a draft that an earlier run made from the
-    same animation, and that nobody has touched since, is replaced."""
-    n, out, made = 1, path, ledger()
-    while out.exists() and made.get(str(out)) != [str(source), *mark(out)]: n += 1; out = path.with_name(f'{path.stem}-{n}{path.suffix}')
-    return out
+    same animation, and that nobody has touched since or is looking at, is replaced."""
+    made = ledger()
+    def taken(out):
+        if not out.exists(): return False
+        if made.get(str(out)) != [str(source), *mark(out)]: return True
+        if is_open(out): print(f'  note: {shown(out)} is open in another program or write-protected, so it stays as it is'); return True
+        return False
+    return another(path, taken)
 
 
 def remember(path, source):
@@ -159,7 +178,7 @@ def sheet(tab, name, scratch):
     got = tab.js('bench.look()', wait=120)
     if got.get('trouble'): return None, f'NOT CHECKED: the finished file could not be played here ({got.get("detail")}). Open it before you say that it works.'
     if not got['seen']: return None, 'NOT CHECKED: this browser cannot play the finished file. Say so to the user.'
-    picture = scratch / f'{name}.png'
+    picture = another(scratch / f'{name}.png')
     picture.write_bytes(base64.b64decode(got['sheet']))
     if got['apart'] > 9: return picture, f'LOOK CLOSELY: the finished file differs from the animation (by {got["apart"]:.0f} of 255).'
     return picture, 'at ' + ', '.join(f'{t:.1f}' for t in got['times']) + ' s'
@@ -179,12 +198,13 @@ def make(tab, path, places, a, scratch):
         for i, f in enumerate(made['files']):
             if place == 'slide' and i: continue  # the video alone: only on demand
             end = {'slide': '.pptx', 'tall': '-upright.mp4', 'post': '.mp4', 'chat': '.gif'}[place]
-            target = scratch / (stem + end) if a.into and place == 'slide' else free(out / (stem + end), path.resolve())
+            inside = bool(a.into) and place == 'slide'
+            target = another(scratch / (stem + end)) if inside else free(out / (stem + end), path.resolve())
             fetch(tab, i, f['size'], target)
-            if target.parent != scratch: remember(target, path.resolve())
+            if not inside: remember(target, path.resolve())
             picture, said = sheet(tab, stem + '-' + dict(slide='slide', tall='tiktok', post='post', chat='chat')[place], scratch)
-            results.append(dict(shape=made['width'] / made['height'], place=place, path=target, picture=picture, source=path.resolve()))
-            print(f'  made {"the slide" if target.parent == scratch else shown(target)}: {WHAT[place]}, {made["width"]}x{made["height"]}, {length(made["seconds"])}, {size(f["size"])}')
+            results.append(dict(shape=made['width'] / made['height'], place=place, path=target, name=stem + end, picture=picture, source=path.resolve()))
+            print(f'  made {"the slide" if inside else shown(target)}: {WHAT[place]}, {made["width"]}x{made["height"]}, {length(made["seconds"])}, {size(f["size"])}')
             if picture: print(f'    {"played, and it matches the animation. " if said.startswith("at ") else said + " "}Look at it: {picture.as_posix()}' + (f' (six moments, {said})' if said.startswith('at ') else ''))
             else: print('    ' + said)
     for n in film['notes']:
@@ -233,7 +253,8 @@ def main():
             tab.open((HERE / 'bench.html').as_uri())
             for f in a.files:
                 try: results += make(tab, Path(f).expanduser(), places, a, scratch)
-                except Stop as e:
+                except (Stop, OSError) as e:
+                    if isinstance(e, OSError): e = Stop(cannot(e), 'Is it open in another program, or is the folder read-only? --out FOLDER puts the files elsewhere.')
                     failed += 1
                     print(f'{f}: {e.what}' + (f'\n  {e.do}' if e.do else ''))
     except browser.NotSeen as e:
@@ -246,24 +267,37 @@ def main():
     slides = [r for r in results if r['place'] == 'slide']
     if a.into and slides:
         base, at = Path(a.into).expanduser().resolve(), a.after
+        folder = Path(a.out).resolve() if a.out else base.parent
+        if base.with_name('~$' + base.name).exists(): print(f'  note: {base.name} is open in PowerPoint. What is not saved there yet is not in the copy')
         try:
-            now, target = base, free((Path(a.out).resolve() if a.out else base.parent) / f'{base.stem}-with-{slides[0]["path"].stem}.pptx', base)
-            for n, r in enumerate(slides):
-                step = Path(tempfile.mkstemp(suffix='.pptx', dir=scratch)[1])
+            now = base
+            for r in slides:
+                step = another(scratch / 'step.pptx')
                 number, many, shape = deck.insert(now, r['path'], step, at)
                 at, now = (number if at is not None else None), step
                 print(f'  put into the deck: slide {number} of {many}')
+            target = free(folder / f'{base.stem}-with-{Path(slides[0]["name"]).stem}.pptx', base)
             shutil.copyfile(now, target)
+        except (deck.NotADeck, zipfile.BadZipFile, OSError) as e:
+            failed += 1
+            print(f'{a.into}: {cannot(e) + ". If it is open in PowerPoint, close it there and run the same command" if isinstance(e, OSError) else e}.')
+            alone = []
+            for r in slides:
+                try:
+                    to = free(folder / r['name'], r['source'])
+                    r['path'] = Path(shutil.copyfile(r['path'], to))
+                    alone.append(shown(to))
+                except OSError as e: print(f'  {cannot(e)}. --out FOLDER puts the files elsewhere')  # then it stays where it was made
+            if alone: print(f'  The slide by itself is ready: {", ".join(alone)}')
+        else:
             remember(target, base)
-            for f in scratch.glob('*.pptx'): f.unlink()
-            for r in slides: r['path'] = target
             print(f'  made {shown(target)}: a copy of {base.name} with the new slide{"s" if len(slides) > 1 else ""}. {base.name} itself was not touched')
             wide = [r for r in slides if abs(r['shape'] / shape - 1) > .03]
             if wide: print(f'  note: the slides of this deck are {"4:3" if abs(shape - 4 / 3) < .01 else "16:9" if abs(shape - 16 / 9) < .01 else f"{shape:.2f}:1"}, the animation is not, so there is room around it. An animation of {round(1080 * shape)}x1080 fills them')
-        except (deck.NotADeck, zipfile.BadZipFile, OSError) as e:
-            failed += 1
-            for r in slides: r['path'] = Path(shutil.copyfile(r['path'], free((Path(a.out).resolve() if a.out else base.parent) / r['path'].name, r['source'])))
-            print(f'{a.into}: {e}.\n  The slide by itself is ready: {", ".join(shown(r["path"]) for r in slides)}')
+            for r in slides: r['path'] = target
+            for f in scratch.glob('*.pptx'):
+                try: f.unlink()
+                except OSError: pass  # a virus scanner still reads it: the folder goes in a day
 
     if not any(r['picture'] for r in results): shutil.rmtree(scratch, ignore_errors=True)
     if results:

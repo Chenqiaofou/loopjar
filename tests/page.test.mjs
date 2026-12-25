@@ -46,10 +46,19 @@ test('what cannot be opened is named, and the page goes on', { timeout: 90000 * 
 
 test('stop means stop, and a new file wins over an old one', { timeout: 90000 * SLOW }, () => chrome(async open => {
   const p = await open(HOME, { lang: 'en-US' }), dir = mkdtempSync(join(tmpdir(), 'loopjar-dl-')); await p.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
-  await drop(p, 'long.svg', sample('samples/css-odd-periods.svg')); await until(p, settled); await p.js(`document.querySelector('[data-place=post]').click()`); await until(p, `+document.querySelector('.track').getAttribute('aria-valuenow')>5`);
-  await p.js(`document.getElementById('stop').click()`); assert.ok(await p.js(`document.getElementById('job').hidden&&!document.getElementById('places').hidden&&!Loopjar.app.busy`)); await wait(1200); assert.equal(await p.js(`!!Loopjar.app.result`), false); assert.deepEqual(readdirSync(dir), []);
-  await p.js(`document.querySelector('[data-place=post]').click()`); await wait(300); await drop(p, 'two.svg', sample('samples/css-spinner.svg')); await until(p, `document.getElementById('file-name').textContent==='two'&&!!Loopjar.app.film&&!Loopjar.app.busy`); await wait(1200); assert.equal(await p.js(`!!Loopjar.app.result`), false); assert.deepEqual(readdirSync(dir), []);
-  await p.js(`document.querySelector('[data-place=chat]').click()`); await until(p, `!!Loopjar.app.result`); assert.deepEqual(quiet(p), []);
+  // Two minutes of film, so that no computer is done before the click. The page clicks by itself: a message from here can be late.
+  const long = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#fff"/><circle cy="90" r="30" fill="#e33"><animate attributeName="cx" values="30;290;30" dur="120s" repeatCount="indefinite"/></circle></svg>';
+  const begin = after => p.js(`(async()=>{const J=Loopjar,bar=document.querySelector('.track');bar.setAttribute('aria-valuenow',0);document.querySelector('[data-place=post]').click();while(J.app.busy&&!(+bar.getAttribute('aria-valuenow')>=1))await new Promise(ok=>setTimeout(ok,5));const busy=J.app.busy;${after};return busy})()`);
+  await drop(p, 'long.svg', long); await until(p, settled);
+  assert.ok(await begin(`document.getElementById('stop').click()`), 'it was done before the click, so this shows nothing'); assert.ok(await p.js(`document.getElementById('job').hidden&&!document.getElementById('places').hidden&&!Loopjar.app.busy`)); await wait(1200); assert.equal(await p.js(`!!Loopjar.app.result`), false); assert.deepEqual(readdirSync(dir), []);
+  assert.ok(await begin(''), 'it was done before the new file came'); await drop(p, 'two.svg', sample('samples/css-spinner.svg')); await until(p, `document.getElementById('file-name').textContent==='two'&&!!Loopjar.app.film&&!Loopjar.app.busy`); await wait(1200); assert.equal(await p.js(`!!Loopjar.app.result`), false); assert.deepEqual(readdirSync(dir), []);
+  // when it is done there is nothing left to stop: a late click does not take the file away again
+  await p.js(`document.querySelector('[data-place=chat]').click()`); await until(p, `!!Loopjar.app.result`); await p.js(`document.getElementById('stop').click()`); assert.ok(await p.js(`!document.getElementById('done').hidden&&!!Loopjar.app.result`)); assert.deepEqual(quiet(p), []);
+}));
+
+test('stop also counts in the very last step', { timeout: 60000 * SLOW }, () => chrome(async open => {
+  const p = await open(HOME), out = await p.js(`(async()=>{const J=Loopjar,f=await J.open(J.example),l=await J.lookAround(f),out=[];for(const where of ['slide','tall','post','chat'])for(const own of where==='post'?[false,true]:[false]){const c=new AbortController();out.push(where+' '+await J.take(f,l,where,{own,signal:c.signal,onStep(i,n){if(i>=n)c.abort()}}).then(()=>'went on',e=>e instanceof J.Stopped?'stopped':String(e)))}return out})()`);
+  assert.deepEqual(out, ['slide stopped', 'tall stopped', 'post stopped', 'post stopped', 'chat stopped']);
 }));
 
 test('a GIF is never too big to send, not even of pure noise', { timeout: 60000 * SLOW }, () => chrome(async open => {

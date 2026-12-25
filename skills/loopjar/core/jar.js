@@ -71,14 +71,17 @@
 
   async function video(film, look, want, { onStep, onOwn, signal, own, fps = 30 }) {
     // our own encoder is slower: it gets smaller pictures
-    own = own || !(await J.pickEncoder(1280, 720, fps, 4e6)); if (own) onOwn?.();
+    if (!own) { const c = await J.pickEncoder(...shape(film, want), fps, 4e6); own = !c || !(await J.rightColours(c)); J.check(signal); } if (own) onOwn?.();
     const [width, height] = shape(film, want, own ? 1280 : 1920), m = J.moments(film, fps, want === 'slide' ? 0.5 : 1.5), box = Math.abs(width / height - film.width / film.height) > 0.01;
     // a one-second spinner is repeated, or players would do nothing but start again
     const rounds = film.round.loops ? Math.max(1, Math.ceil(8 / (m.count / fps))) : 1;
     if (want === 'tall' && film.width > film.height) look = { ...look, part: await J.middle(film, look, { signal }) };
     let last = null, lastT = -1;
     const draw = async (ctx, i) => { const t = m.at(i); if (t !== lastT) { last = await film.picture(t); lastT = t; } J.compose(ctx, width, height, last, film, look, box); };
-    const made = await J.makeVideo({ width, height, fps, frames: m.count, rounds, draw, onStep, signal, own });
+    let made; try { made = await J.makeVideo({ width, height, fps, frames: m.count, rounds, draw, onStep, signal, own }); } catch (e) {
+      if (own || e instanceof J.Stopped || e instanceof J.Trouble) throw e;
+      console.warn('loopjar: the encoder of this browser gave up, using our own.', e); return video(film, look, want, { onStep, onOwn, signal, fps, own: true });
+    }
     return { ...made, look, width, height, seconds: m.count * rounds / fps, frames: m.count, rounds, fps };
   }
 
@@ -112,8 +115,9 @@
   // where: 'slide' | 'tall' | 'post' | 'chat'  ->  { files: [{ name, type, bytes }], ... }
   J.take = async function (film, look, where, { name = 'animation', onStep, ...given } = {}) {
     let far = 0; given.onStep = (i, n, picture) => { far = Math.max(far, i / n); onStep?.(far, 1, picture); }; // a second try does not send the bar back
-    if (where === 'chat') { const g = await chat(film, look, given); return { ...g, by: 'own', files: [{ name: name + '.gif', type: 'image/gif', bytes: g.gif }] }; }
-    if (where === 'slide') { const s = await slide(film, look, name, given); return { ...s, files: [{ name: name + '.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', bytes: s.pptx }, { name: name + '.mp4', type: 'video/mp4', bytes: s.mp4 }] }; }
-    const v = await video(film, look, where, given); return { ...v, files: [{ name: name + (where === 'tall' ? '-9x16' : '') + '.mp4', type: 'video/mp4', bytes: v.mp4 }] };
+    // whoever says stop during the last step means it, too
+    if (where === 'chat') { const g = await chat(film, look, given); J.check(given.signal); return { ...g, by: 'own', files: [{ name: name + '.gif', type: 'image/gif', bytes: g.gif }] }; }
+    if (where === 'slide') { const s = await slide(film, look, name, given); J.check(given.signal); return { ...s, files: [{ name: name + '.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', bytes: s.pptx }, { name: name + '.mp4', type: 'video/mp4', bytes: s.mp4 }] }; }
+    const v = await video(film, look, where, given); J.check(given.signal); return { ...v, files: [{ name: name + (where === 'tall' ? '-9x16' : '') + '.mp4', type: 'video/mp4', bytes: v.mp4 }] };
   };
 })(globalThis.Loopjar ||= {});

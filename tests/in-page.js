@@ -1,7 +1,15 @@
 // Runs inside the page, in any browser: opens animations, takes them everywhere, and looks at the files that came out.
 globalThis.checkLoopjar = async function (samples = {}) {
   const J = Loopjar, results = [], wait = ms => new Promise(ok => setTimeout(ok, ms));
-  const check = async (name, run) => { const began = performance.now(); try { const note = await run(); results.push({ name, ok: true, note: note || '', ms: Math.round(performance.now() - began) }); } catch (e) { results.push({ name, ok: false, note: (String(e?.message || e) + (e instanceof J.Trouble || !e?.stack ? '' : ' | ' + e.stack.split('\n').slice(1, 3).map(l => l.trim().split('/').pop()).join(' < '))).slice(0, 400), ms: Math.round(performance.now() - began) }); } };
+  // where it is right now, for a test that runs out of time
+  const now = { step: 'start', doing: '', since: performance.now(), encoder: null, results };
+  globalThis.whereIsIt = () => JSON.stringify({ ...now, since: undefined, seconds: Math.round((performance.now() - now.since) / 1000), encoder: now.encoder && { ...now.encoder, it: undefined, waiting: now.encoder.it.encodeQueueSize, state: now.encoder.it.state } });
+  if (typeof VideoEncoder === 'function') globalThis.VideoEncoder = class extends VideoEncoder {
+    constructor(given) { const count = { size: '', given: 0, back: 0, errors: 0 }; super({ output(...a) { count.back++; given.output(...a); }, error(e) { count.errors++; given.error(e); } }); count.it = this; now.encoder = this.count = count; }
+    configure(c) { this.count.size = c.width + '×' + c.height + ' ' + c.codec; super.configure(c); }
+    encode(...a) { this.count.given++; super.encode(...a); }
+  };
+  const check = async (name, run) => { const began = performance.now(); Object.assign(now, { step: name, doing: 'making', since: began, encoder: null }); try { const note = await run(); results.push({ name, ok: true, note: note || '', ms: Math.round(performance.now() - began) }); } catch (e) { results.push({ name, ok: false, note: (String(e?.message || e) + (e instanceof J.Trouble || !e?.stack ? '' : ' | ' + e.stack.split('\n').slice(1, 3).map(l => l.trim().split('/').pop()).join(' < '))).slice(0, 400), ms: Math.round(performance.now() - began) }); } };
   const must = (yes, what) => { if (!yes) throw new Error(what); };
   const looks = film => J.lookAround(film);
   const pixels = (draw, w, h) => { const c = J.canvas(w, h), x = c.getContext('2d', { willReadFrequently: true }); draw(x); return x.getImageData(0, 0, w, h).data; };
@@ -43,7 +51,7 @@ globalThis.checkLoopjar = async function (samples = {}) {
         const f = r.files[0]; must(f.bytes.length <= 5e6, 'too big to send: ' + f.bytes.length); const img = new Image(); img.src = URL.createObjectURL(new Blob([f.bytes], { type: 'image/gif' })); await img.decode(); must(img.naturalWidth === r.width && img.naturalHeight === r.height, 'size of the GIF');
         const w = 200, h = Math.round(200 * r.height / r.width), still = await film.picture(film.round.from); const d = apart(pixels(x => J.compose(x, w, h, still, film, look), w, h), pixels(x => x.drawImage(img, 0, 0, w, h), w, h)); must(d < 9, 'first picture of the GIF differs by ' + d.toFixed(1)); return `${(f.bytes.length / 1e3).toFixed(0)} KB, ${r.frames} pictures`;
       }
-      const mp4 = r.files.find(f => f.type === 'video/mp4').bytes, d = await watch(film, r.look, r, mp4);
+      const mp4 = r.files.find(f => f.type === 'video/mp4').bytes; now.doing = 'playing'; const d = await watch(film, r.look, r, mp4);
       if (where === 'tall') must(r.width * 16 === r.height * 9, 'not 9:16');
       if (where === 'slide') { const inside = unzip(r.files[0].bytes), video = Object.keys(inside).find(n => n.endsWith('.mp4')); must(video && inside[video].length === mp4.length, 'the video is not in the slide'); for (const [n, b] of Object.entries(inside)) if (/\.(xml|rels)$/.test(n)) must(!new DOMParser().parseFromString(new TextDecoder().decode(b), 'application/xml').querySelector('parsererror'), n + ' is not good XML'); }
       return `${r.width}×${r.height}, by ${r.by}, ${Number.isNaN(d) ? 'not looked at: this browser cannot play H.264' : 'differs by ' + d.toFixed(2)}`;
