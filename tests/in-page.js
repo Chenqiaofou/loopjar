@@ -44,6 +44,12 @@ globalThis.checkLoopjar = async function (samples = {}) {
   const go = `location.href='https://example.com/go'`, leaves = { 'at once': go, 'when it is there': `addEventListener('load',()=>{${go}})`, 'after a second': `setTimeout(()=>{${go}},1000)`, 'just before the end': `setTimeout(()=>{${go}},2900)` };
   await check('pages that go away', async () => { const said = []; for (const [when, script] of Object.entries(leaves)) { const t = performance.now(); let w; try { (await J.open(`<!doctype html><body><style>@keyframes a{50%{transform:translateX(600px)}}b{position:absolute;width:400px;height:400px;background:#e33;animation:a 1s infinite}</style><b></b><script>${script}</scr` + 'ipt><p>x</p>')).close(); w = 'opened'; } catch (e) { w = e.word || String(e); } said.push(`${when}: ${w} (${Math.round(performance.now() - t)} ms)`); } must(said.every(s => s.includes(': left (')), said.join(', ')); return said.join(', '); });
 
+  // tests/small-things.js, if it is there: is it seen that something moves, and how long it takes?
+  for (const [name, [text, want, once]] of Object.entries(globalThis.smallThings || {})) await check(name, async () => {
+    const film = await J.open(text), r = film.round; film.close(); const got = !film.moving ? 'does not move' : r.unsure ? 'moves, how long is not clear' : `${r.loops ? 'every' : 'once,'} ${r.length} s`;
+    must(want === null ? !film.moving : film.moving && !r.unsure && r.loops === !once && Math.abs(r.length - want) <= (once ? 0.25 : 0.001), `${got}, wanted ${want === null ? 'does not move' : `${once ? 'once,' : 'every'} ${want} s`}`); return got;
+  });
+
   const all = { ...(samples.goldfish === null ? {} : { goldfish: J.example }), ...samples }; if (all.goldfish === null) delete all.goldfish;
   for (const [name, text] of Object.entries(all)) {
     let film, look; await check(name + ': opens', async () => { film = await J.open(text); look = await looks(film); must(!look.empty, 'nothing to see'); must(look.moves, 'nothing moves'); return `${film.width}×${film.height}, ${film.round.length.toFixed(2)} s`; });

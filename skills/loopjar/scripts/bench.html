@@ -15,9 +15,9 @@ const bench = {
   open: ({ dark, seconds, ground }) => settled(async () => {
     const text = parts.join(''); parts = []; film?.close?.(); film = await J.open(text, { dark, seconds }); film.title = new DOMParser().parseFromString(text, 'text/html').querySelector('title')?.textContent.trim().replace(/\s+/g, ' ').slice(0, 200); look = await J.lookAround(film);
     const online = film.libraries || [], errors = [...new Set(film.errors || [])].slice(0, 3);
-    if (online.length && (look.empty || !look.moves || errors.length)) return { trouble: 'library', detail: online.join(', '), errors };
+    if (online.length && (look.empty || !film.moving || errors.length)) return { trouble: 'library', detail: online.join(', '), errors };
     if (look.empty) return { trouble: 'blank', errors };
-    if (!film.moving || (film.kind === 'live' && !look.moves)) return { trouble: 'still', errors };
+    if (!film.moving) return { trouble: 'still', errors };
     if (ground) look = J.onGround(look, ground);
     const r = film.round; return { width: film.width, height: film.height, seconds: r.length, loops: r.loops, unsure: !!r.unsure, seeThrough: look.seeThrough, ground: look.top, theme: !!film.theme, notes: [...film.notes], errors };
   }),
@@ -36,7 +36,9 @@ const bench = {
     const box = !gif && Math.abs(made.width / made.height - film.width / film.height) > 0.01, m = gif ? null : J.moments(film, made.fps, made.where === 'slide' ? 0.5 : 1.5), n = gif ? made.frames : m.count;
     let show, end = () => {};
     if (gif) {
-      if (!globalThis.ImageDecoder) return { seen: false }; const d = new ImageDecoder({ data: made.files[0].bytes, type: 'image/gif' }); await d.tracks.ready; show = async i => (await d.decode({ frameIndex: i })).image; end = () => d.close();
+      if (!globalThis.ImageDecoder) return { seen: false }; const d = new ImageDecoder({ data: made.files[0].bytes, type: 'image/gif' }); await d.completed; await d.tracks.ready;
+      // pictures that are the same are one picture in the file, shown for longer: look for the moment, not for the number
+      let img = null, next = 0, until = 0; const all = d.tracks.selectedTrack.frameCount; show = async i => { while (!img || (until <= (i + 0.5) * made.wait * 1e6 && next < all)) { img?.close(); img = (await d.decode({ frameIndex: next++ })).image; until += img.duration; } return img.clone(); }; end = () => { img?.close(); d.close(); };
     } else {
       const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }); if (!v.canPlayType('video/mp4; codecs="avc1.640028"')) return { seen: false };
       const url = URL.createObjectURL(new Blob([made.files.at(-1).bytes], { type: 'video/mp4' })); v.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:18px;opacity:.01'; document.body.append(v); end = () => { v.remove(); URL.revokeObjectURL(url); };

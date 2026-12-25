@@ -50,13 +50,14 @@
     }
 
     // the page as it is now, without anything that moves by itself
-    function snapshot() {
+    const small = (c, share) => { const s = document.createElement('canvas'); s.width = Math.max(1, Math.round(c.width * share)); s.height = Math.max(1, Math.round(c.height * share)); const x = context.call(s, '2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); return s; };
+    function snapshot(share = 1) { // share: for a first look, the drawings of scripts may be smaller
       const root = document.documentElement, copy = root.cloneNode(true), a = [root, ...root.querySelectorAll('*')], b = [copy, ...copy.querySelectorAll('*')], at = new Map(a.map((e, i) => [e, b[i]])); let css = ''; const swaps = [];
       a.forEach((e, i) => {
         const c = b[i], n = e.localName;
         if (n === 'canvas') { // without scripts a canvas takes no room: a picture stands in for it
           const p = document.createElement('img'), l = getComputedStyle(e); for (const x of e.attributes) if (x.name !== 'width' && x.name !== 'height') p.setAttribute(x.name, x.value);
-          for (const k of LOOK) p.style.setProperty(k, l.getPropertyValue(k), 'important'); p.setAttribute('decoding', 'sync'); try { p.src = e.toDataURL(); } catch { /* not readable */ } swaps.push([c, p]);
+          for (const k of LOOK) p.style.setProperty(k, l.getPropertyValue(k), 'important'); p.setAttribute('decoding', 'sync'); try { p.src = (share < 1 && e.width && e.height ? small(e, share) : e).toDataURL(); } catch { /* not readable */ } swaps.push([c, p]);
         }
         else if (n === 'input' || n === 'textarea') { if (n === 'textarea') c.textContent = e.value; else { c.setAttribute('value', e.value); e.checked ? c.setAttribute('checked', '') : c.removeAttribute('checked'); } }
         else if (n === 'style' && e.sheet) { try { if (e.sheet.cssRules.length && !/\S/.test(e.textContent)) c.textContent = [...e.sheet.cssRules].map(r => r.cssText).join('\n'); } catch { /* fine */ } }
@@ -84,10 +85,10 @@
       const d = e.data; if (!d || d.key !== key) return; e.stopImmediatePropagation();
       try {
         if (d.arrived && !whole) return bye(); // Safari stops reading a page that wants to go
-        if (d.type === 'ready') { await document.fonts?.ready; await breathe(); hold(); }
+        if (d.type === 'ready') { await document.fonts?.ready; await breathe(); hold(); const list = [...frames.values()]; frames.clear(); for (const f of list) run(f, now); } // a page draws once before anybody sees it
         if (d.type === 'at') await goOn(d.t * 1000);
         const answer = { key, id: d.id };
-        if (d.type === 'at') answer.page = snapshot();
+        if (d.type === 'at') answer.page = snapshot(d.share);
         if (d.type === 'ready') { const r = document.documentElement; let box = document.body; for (let i = 0; i < 4 && box; i++) { const inside = [...box.children].filter(c => !/^(script|style|link|template|noscript|meta)$/.test(c.localName) && getComputedStyle(c).display !== 'none' && c.getClientRects().length); if (inside.length !== 1) break; box = inside[0]; const q = box.getBoundingClientRect(); if (q.width >= 200 && q.height >= 200 && (q.bottom > innerHeight + 1 || q.right > innerWidth + 1)) { answer.stage = [q.width, q.height]; break; } } answer.full = [r.scrollWidth, r.scrollHeight]; }
         answer.errors = errors.splice(0); parent.postMessage(answer, '*');
       } catch (x) { parent.postMessage({ key, id: d.id, failed: String(x) }, '*'); }
@@ -124,7 +125,7 @@
         this.waits.set(id, d => { clearTimeout(late); d.left ? no(new J.Trouble('left')) : d.failed ? no(new Error(d.failed)) : ok(d); }); this.frame.contentWindow.postMessage({ key: this.key, id, type, ...more }, '*');
       });
     }
-    async at(t) { if (t < this.t - 1e-6 || !this.frame) await this.start(); this.t = t; return this.ask('at', { t }); }
+    async at(t, share) { if (t < this.t - 1e-6 || !this.frame) await this.start(); this.t = t; return this.ask('at', { t, share }); }
     stop() { removeEventListener('message', this.hear); this.frame?.remove(); this.frame = null; }
   }
   J.pause = ms => new Promise(ok => setTimeout(ok, ms));
@@ -180,8 +181,8 @@
       let kind; const sheets = new Map();
       const film = {
         kind: 'live', width, height, round: { from: 0, length: 10, loops: false, speeds: new Map() }, notes, moving: 1, playing: text, errors: first.errors || [], libraries, theme,
-        async frame(t) {
-          const d = await live.at(t); film.errors.push(...d.errors);
+        async frame(t, share) {
+          const d = await live.at(t, share); film.errors.push(...d.errors);
           const page = new DOMParser().parseFromString(d.page, 'application/xhtml+xml'); if (page.getElementsByTagName('parsererror').length) throw new J.Trouble('broken');
           const tree = page.documentElement;
           for (const s of tree.querySelectorAll('style')) { const c = sheets.get(s.textContent); if (c != null) { s.textContent = c; s.setAttribute('data-done', ''); } }
@@ -193,7 +194,8 @@
         async picture(t) { return J.picture(await this.frame(t)); },
         close() { live.stop(); room.close(); },
       };
-      if (seconds) film.round = { from: 0, length: seconds, loops: true, chosen: true, speeds: new Map() }; else await watch(film, { onStep, signal });
+      if (seconds) film.round = { from: 0, length: seconds, loops: true, chosen: true, speeds: new Map() };
+      await watch(film, { onStep, signal, seconds });
       await J.pause(50); if (live.gone) throw new J.Trouble('left'); // Safari says so a moment later
       return film;
     } catch (e) { live.stop(); room.close(); throw e; }
@@ -206,23 +208,54 @@
   }
   function spread(html, kind) { if (kind === 'body') { const b = html.querySelector('body'); b.style.setProperty('min-height', '100%'); b.style.setProperty('box-sizing', 'border-box'); b.style.setProperty('box-shadow', '0 0 0 100vmax var(--lj-ground, transparent)'); } }
 
-  // Nobody says how long a script goes on. Watch it for a while: does a picture come back, does it stop?
-  async function watch(film, { onStep, signal }) {
-    const fps = 10, most = 24, w = 64, h = Math.max(8, Math.round(64 * film.height / film.width)), c = J.canvas(w, h), x = c.getContext('2d', { willReadFrequently: true }), seen = []; const began = performance.now();
-    const gap = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]); return s / a.length; };
-    const back = () => { // the shortest time after which everything seen so far repeats
-      const n = seen.length, base = Math.max(...seen.map(s => gap(s, seen[0]))); if (base < 0.02) return 0;
-      for (let from = 0; from <= Math.min(10, n / 4); from += 5) for (let k = 4; k <= (n - from) / 1.7; k++) { let worst = 0; for (let i = from; i + k < n && worst <= base * 0.06 + 0.02; i++) worst = Math.max(worst, gap(seen[i], seen[i + k])); if (worst <= base * 0.06 + 0.02) return { from: from / fps, length: k / fps }; }
+  // Nobody says how long a script goes on. Watch it for a while: does anything move, does a picture come back, does it stop?
+  // Only the places that change are compared, so that a cursor on a large page counts as much as a ball that fills it.
+  // What nobody can see (soft edges that shimmer, the noise of a camera) is no change: a small spot has to change
+  // clearly, a large one (a tile of 8×8) may be faint. All numbers are of 765, the three colours together.
+  const SPOT = 50, TILE = 5, off = (a, b, p) => Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]);
+  class Changes { // since the picture number `from`
+    constructor(from, w, h) { this.from = from; this.w = w; this.h = h; this.at = new Uint8Array(w * h); this.places = []; this.most = 0; }
+    add(p, v) { if (!this.at[p >> 2]) { this.at[p >> 2] = 1; this.places.push(p); } if (v > this.most) this.most = v; }
+    look(d, n) {
+      if (n <= this.from) { this.first = d; return; } const { first, w, h } = this; if (d === first) return; const whole = new Uint32Array(d.buffer), was = new Uint32Array(first.buffer);
+      for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) {
+        const right = Math.min(w, x + 8), down = Math.min(h, y + 8), size = (right - x) * (down - y); let r = 0, g = 0, b = 0;
+        for (let q = y; q < down; q++) for (let i = q * w + x, end = q * w + right; i < end; i++) if (whole[i] !== was[i]) { const p = i * 4, dr = d[p] - first[p], dg = d[p + 1] - first[p + 1], db = d[p + 2] - first[p + 2], v = Math.abs(dr) + Math.abs(dg) + Math.abs(db); r += dr; g += dg; b += db; if (v > SPOT) this.add(p, v); }
+        const v = (Math.abs(r) + Math.abs(g) + Math.abs(b)) / size; if (v > TILE) for (let q = y; q < down; q++) for (let p = (q * w + x) * 4, end = (q * w + right) * 4; p < end; p += 4) this.add(p, v);
+      }
+    }
+    // how far two pictures are apart, looking at no more than a thousand places; faint: less than that is nothing
+    measure(seen) {
+      const step = Math.ceil(this.places.length / 1000), few = this.places.filter((_, i) => i % step === 0), known = new Map(), all = seen.map(d => { let e = known.get(d); if (!e) { e = new Uint8ClampedArray(few.length * 3); few.forEach((p, i) => { e[i * 3] = d[p]; e[i * 3 + 1] = d[p + 1]; e[i * 3 + 2] = d[p + 2]; }); known.set(d, e); } return e; });
+      return (i, k, faint = Math.min(12, this.most * 0.08)) => { const a = all[i], b = all[k]; let s = 0; if (a !== b) for (let p = 0; p < a.length; p += 3) { const v = off(a, b, p); if (v > faint) s += v; } return s; };
+    }
+  }
+  async function watch(film, { onStep, signal, seconds }) {
+    const fps = 10, most = 24, size = Math.min(1, Math.sqrt(40000 / (film.width * film.height))), w = Math.max(8, Math.round(film.width * size)), h = Math.max(8, Math.round(film.height * size)), c = J.canvas(w, h), x = c.getContext('2d', { willReadFrequently: true });
+    const seen = [], since = [0, 1, 5, 10].map(from => new Changes(from, w, h)), began = performance.now(); let was = null;
+    // The shortest time after which everything is back where it was, having been somewhere else. Something slow is never far
+    // from where it was a moment ago: that alone is no round.
+    const back = () => {
+      const n = seen.length;
+      for (const s of since) if (s.from <= n / 4 && s.places.length) {
+        const { from } = s, gap = s.measure(seen), worst = (k, faint) => { let most = 0; for (let i = from; i + k < n; i++) most = Math.max(most, gap(i, i + k, faint)); return most; }, top = (n - from) / 1.7;
+        for (let k = 1, far = 0; k <= top; k++) { let v = worst(k); if (k < 4 || v >= far * 0.06) { far = Math.max(far, v); continue; } for (v = worst(k, 0); v && k + 1 <= top; k++) { const next = worst(k + 1, 0); if (next >= v) break; v = next; } return { from: from / fps, length: k / fps }; }
+      }
       return null;
     };
     for (let i = 0; i <= most * fps; i++) {
-      J.check(signal); x.clearRect(0, 0, w, h); x.drawImage(await film.picture(i / fps), 0, 0, w, h); seen.push(x.getImageData(0, 0, w, h).data); onStep?.(i, most * fps);
-      if (i === 30 || i === 60 || i === 100 || i === 150 || i === most * fps || performance.now() - began > 20000) { const r = back(); if (r) { film.round = { ...r, loops: true, speeds: new Map() }; return; } if (performance.now() - began > 20000) break; }
+      J.check(signal); const now = await film.frame(i / fps, size * 2);
+      // see-through parts get a colour that nothing is likely to have
+      if (now !== was) { const img = await J.picture(now); x.fillStyle = '#8a7a96'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data; seen.push(d); was = now; } else seen.push(seen[i - 1]);
+      for (const s of since) if (i <= s.from || seen[i] !== seen[i - 1]) s.look(seen[i], i); onStep?.(i, most * fps);
+      if (seconds) { if (since[1].places.length || i / fps >= seconds) break; continue; } // how long is known, only not whether it moves
+      const late = performance.now() - began > (since[1].places.length || i < 100 ? 20000 : 8000); if (i === 30 || i === 60 || i === 100 || i === 150 || i === most * fps || late) { const r = back(); if (r) { film.round = { ...r, loops: true, speeds: new Map() }; return; } if (late) break; }
     }
-    let last = seen.length - 1; while (last > 0 && gap(seen[last], seen[last - 1]) < 0.02) last--;
-    if (last === 0) film.moving = 0;
-    else if (last < seen.length - 15) film.round = { from: 0, length: (last + 1) / fps, loops: false, speeds: new Map() };
-    else film.round = { from: 0, length: 10, loops: true, unsure: true, speeds: new Map() };
+    // what is there after the first moment and stays was only being drawn
+    if (!since[1].places.length) film.moving = 0; if (!film.moving || seconds) return;
+    const gap = since[1].measure(seen), end = seen.length - 1; let last = end; while (last > 0 && !gap(last, end)) last--;
+    for (let more = 0; more < 10 && last < end && gap(last + 1, end, 1); more++) last++; // the soft end of a movement
+    film.round = last < end - 15 ? { from: 0, length: (last + 1) / fps, loops: false, speeds: new Map() } : { from: 0, length: 10, loops: true, unsure: true, speeds: new Map() };
   }
 
   // whatever was dropped

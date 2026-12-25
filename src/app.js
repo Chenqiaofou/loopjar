@@ -71,7 +71,7 @@
       await J.breathe(); await new Promise(ok => { requestAnimationFrame(() => ok()); setTimeout(ok, 60); });
       fresh = await J.open(what.text, { dark, seconds, signal: job.signal, onStep: () => { if (mine === turn) $('busy').lastChild.textContent = w.watching; } });
       const l = await J.lookAround(fresh); if (mine !== turn) return fresh.close?.();
-      if (fresh.libraries?.length && (l.empty || !l.moves || fresh.errors?.length)) throw new J.Trouble('library');
+      if (fresh.libraries?.length && (l.empty || !fresh.moving || fresh.errors?.length)) throw new J.Trouble('library');
       if (l.empty) throw new J.Trouble('blank');
       film = fresh; look = l; work = null; $('busy').hidden = true; preview(); about(); places(true); say($('how-long').textContent);
     } catch (e) { fresh?.close?.(); if (mine === turn && !(e instanceof J.Stopped)) fail(e); }
@@ -84,8 +84,8 @@
     trouble(e instanceof J.Trouble ? e.word : e instanceof RangeError || /memory|allocation/i.test(e?.message) ? 'memory' : 'oops');
   }
   function trouble(word) { troubled = word; $('trouble').hidden = false; $('trouble').querySelector('p').textContent = w.trouble[word] || w.trouble.oops; const b = $('trouble').querySelector('button'); b.hidden = word !== 'library'; b.textContent = w.ask; b.onclick = () => askFor(b); }
-  async function askFor(b) {
-    try { await navigator.clipboard.writeText(w.request); } catch { const t = el('textarea', { value: w.request }); document.body.append(t); t.select(); try { document.execCommand('copy'); } finally { t.remove(); } }
+  async function askFor(b, request = w.request) {
+    try { await navigator.clipboard.writeText(request); } catch { const t = el('textarea', { value: request }); document.body.append(t); t.select(); try { document.execCommand('copy'); } finally { t.remove(); } }
     b.textContent = w.asked; say(w.asked); setTimeout(() => { b.textContent = w.ask; }, 2600);
   }
 
@@ -108,9 +108,9 @@
 
   const nice = s => String(+s.toFixed(s < 10 ? 1 : 0));
   function about() {
-    const r = film.round, dead = !film.moving, still = dead || (film.kind === 'live' && !look.moves); $('file-name').textContent = file.name; $('how-long').textContent = still ? '' : r.unsure ? '' : r.chosen ? w.chosen(nice(r.length)) : r.loops ? w.loops(nice(r.length)) : w.once(nice(r.length));
-    const notes = still ? ['still'] : [...film.notes].filter(n => w.notes[n] && !(n === 'script' && film.kind !== 'svg'));
-    $('notes').replaceChildren(...notes.map(n => { const b = /^(fonts|pictures|styles)$/.test(n) && el('button', { className: 'soft small', type: 'button', textContent: w.ask }); if (b) b.onclick = () => askFor(b); return el('div', { className: 'card say' }, el('p', { textContent: w.notes[n] }), ...(b ? [b] : [])); }));
+    const r = film.round, dead = !film.moving; $('file-name').textContent = file.name; $('how-long').textContent = dead ? '' : r.unsure ? '' : r.chosen ? w.chosen(nice(r.length)) : r.loops ? w.loops(nice(r.length)) : w.once(nice(r.length));
+    const notes = dead ? ['still', ...(film.kind === 'svg' ? ['picture'] : [])] : [...film.notes].filter(n => w.notes[n] && !(n === 'script' && film.kind !== 'svg'));
+    $('notes').replaceChildren(...notes.map(n => { const b = /^(still|fonts|pictures|styles)$/.test(n) && el('button', { className: 'soft small', type: 'button', textContent: w.ask }); if (b) b.onclick = () => askFor(b, n === 'still' ? w.requestStart : w.request); return el('div', { className: 'card say' }, el('p', { textContent: w.notes[n] }), ...(b ? [b] : [])); }));
     // small choices, only when there is something to choose
     const tune = [], group = (label, ...kids) => { const id = 't' + tune.length; tune.push(el('div', { role: 'group' }, el('span', { id, textContent: label }), ...kids)); tune[tune.length - 1].setAttribute('aria-labelledby', id); };
     const seg = (list, now, pick) => el('div', { className: 'seg' }, ...list.map(([v, t]) => { const b = el('button', { type: 'button', textContent: t }); b.setAttribute('aria-pressed', v === now); b.onclick = () => pick(v); return b; }));

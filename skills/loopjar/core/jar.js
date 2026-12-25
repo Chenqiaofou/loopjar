@@ -106,7 +106,7 @@
         gif.add(await shot(i), !loops && i === n - 1 ? 200 : wait); onStep?.(n * 0.1 + (i + 1) * 0.9, n, c); if (i % 2) await J.breathe();
         const share = (i + 1) / n; if (attempt < 9 && (share > 0.25 && gif.size / share > limit * 1.25 || gif.size > limit * 0.99)) { tooBig = gif.size / share / limit; break; }
       }
-      if (!tooBig) return { gif: gif.end(), width: w, height: h, frames: n, seconds: length };
+      if (!tooBig) return { gif: gif.end(), width: w, height: h, frames: n, wait: wait / 100, seconds: length };
       // too heavy to send: a little smaller, and a little fewer pictures
       size = Math.max(120, Math.round(size * Math.max(0.5, Math.pow(tooBig, -0.38)) * 0.97)); if (tooBig > 1.6 || size === 120) wait = Math.min(size === 120 ? 40 : 12, Math.round(wait * 1.3));
     }

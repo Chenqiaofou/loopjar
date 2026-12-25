@@ -20,6 +20,12 @@ test('every place', { timeout: 400000 * SLOW, concurrency: true }, async t => {
   }));
 });
 
+// A cursor, three dots, a line that is typed: small on a large page, and all there is. And what only seems to move does not count.
+test('small things that move, and what stands still', { timeout: 120000 * SLOW }, t => chrome(async open => {
+  const p = await open(HOME); await p.js(readFileSync(join(ROOT, 'tests/small-things.js'), 'utf8') + inPage + ';0'); const results = await p.js(`checkLoopjar({ goldfish: null })`);
+  for (const r of results) t.diagnostic(`${r.ok ? 'ok' : 'NOT OK'} ${r.name}: ${r.note} (${r.ms} ms)`); assert.deepEqual(results.filter(r => !r.ok).map(r => `${r.name}: ${r.note}`), []); assert.ok(results.length > 25);
+}));
+
 // Seen in Firefox on Windows: every colour a little wrong, 7 to 10 of 255. The page has to notice it, whatever the browser is called.
 test('an encoder that mixes up its colours is found out', { timeout: 120000 * SLOW }, t => chrome(async open => {
   const p = await open(HOME); await p.js(inPage + ';0'); await p.js(readFileSync(join(ROOT, 'tests/bad-encoders.js'), 'utf8') + ';mixUpColours();0');

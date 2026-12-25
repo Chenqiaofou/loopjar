@@ -1,6 +1,6 @@
 // Keeps the page on this computer, so that it opens without the internet. Written by tools/app.mjs, not by hand.
 // A new version is fetched quietly and is there the next time loopjar is opened.
-const NOW = 'loopjar-c49bc97f3067';
+const NOW = 'loopjar-9632abb309e6';
 const FILES = [
   "index.html",
   "style.css",

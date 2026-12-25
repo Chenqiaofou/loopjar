@@ -39,7 +39,7 @@ TROUBLE = {
     'broken': ('this file is damaged: the browser cannot read it', 'Check that every tag is closed and that the file is complete. Mend it if it is your own, then run the same command.'),
     'empty': ('the file is empty', 'Check that the animation was saved.'),
     'blank': ('it opens, but there is nothing to see', 'Something it needs may be missing, or its script failed. Mend it, then run the same command.'),
-    'still': ('nothing in it moves by itself', 'If a click or a mouse starts it, make a copy that starts by itself. If it is a plain picture, put the picture itself into the slide.'),
+    'still': ('nothing in it moves by itself', 'If a click, the mouse or scrolling starts it, make a copy that starts by itself as soon as it is opened, then run the same command with the copy. If it is a plain picture, put the picture itself into the slide.'),
     'library': ('it needs a script from the internet, and loopjar never goes online', 'Put the library next to the file (from node_modules, or a copy the user agrees to download), and point the <script src> at it. Then run the same command.'),
     'stuck': ('it never comes to rest, so it was stopped', 'Look for a loop without an end in its script.'),
     'left': ('the page goes to another address by itself', 'Make a copy with only the animation, without the line that changes the address or loads the page again. Then run the same command with the copy.'),

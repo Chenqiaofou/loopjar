@@ -1,6 +1,6 @@
 {
   "name": "loopjar",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Puts animations into PowerPoint: turns an animated SVG or HTML file into a slide that plays by itself, a vertical video, a normal video or a GIF.",
   "author": { "name": "Chenqiaofou", "url": "https://github.com/Chenqiaofou" },
   "homepage": "https://github.com/Chenqiaofou/loopjar",

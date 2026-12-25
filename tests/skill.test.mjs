@@ -98,6 +98,11 @@ test('the skill', { timeout: 300000 * SLOW, concurrency: true }, async t => {
     const moment = await go(0.5); assert.equal(moment.code, 0, moment.out); assert.deepEqual(gifs(), ['css-spinner.gif'], 'an old draft stayed behind:\n' + moment.out);
     if (process.platform !== 'win32') { const long = await go(60); assert.equal(long.code, 0, long.out); assert.match(long.out, /css-spinner\.gif is open in another program/); assert.deepEqual(gifs(), ['css-spinner-2.gif', 'css-spinner.gif'], long.out); }
   });
+  t.test('a cursor on a large page is enough, and a page that waits for a click is not', async () => {
+    const d = folder([]), page = (css, script) => `<!doctype html><style>i{position:absolute;left:300px;top:200px;width:2px;height:20px;background:#111;${css}}@keyframes k{50%{opacity:0}}</style><p>Hello</p><i></i><script>${script}</script>`; writeFileSync(join(d, 'cursor.html'), page('animation:k 1s step-end infinite', '1')); writeFileSync(join(d, 'click.html'), page('', `onclick=()=>{document.querySelector('i').style.animation='k 1s infinite'}`));
+    const one = await run(d, 'cursor.html', '--for', 'gif'); assert.equal(one.code, 0, one.out); assert.match(one.out, /repeats every 1 s/); assert.match(one.out, /matches the animation/);
+    const both = await run(d, 'cursor.html', 'click.html', '--for', 'gif', '--seconds', '2'); assert.equal(both.code, 1, both.out); assert.match(both.out, /cursor\.gif: a GIF/); assert.match(both.out, /click\.html: nothing in it moves by itself\n +If a click/); assert.deepEqual(readdirSync(d).filter(f => f.endsWith('.gif')), ['cursor.gif'], both.out);
+  });
   t.test('commands that run at the same time know their drafts afterwards', async () => {
     const d = folder([]), r = await python(['-c', MANY, join(SCRIPT, '..')], d, { TMPDIR: d, TEMP: d, TMP: d }); assert.equal(r.out.trim(), '0 of 60 forgotten');
   });
